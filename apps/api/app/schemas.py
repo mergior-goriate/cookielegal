@@ -3,6 +3,12 @@ from datetime import datetime
 
 from pydantic import BaseModel, ConfigDict, Field
 
+DOMAIN_PATTERN = (
+    r"^(?=.{1,253}$)"
+    r"(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+"
+    r"[a-zA-Z]{2,}$"
+)
+
 
 class OrganizationCreate(BaseModel):
     name: str = Field(min_length=2, max_length=160)
@@ -19,7 +25,7 @@ class OrganizationRead(BaseModel):
 
 class SiteCreate(BaseModel):
     name: str = Field(min_length=2, max_length=160)
-    domain: str = Field(min_length=3, max_length=253, pattern=r"^(?=.{1,253}$)(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,}$")
+    domain: str = Field(min_length=3, max_length=253, pattern=DOMAIN_PATTERN)
 
 
 class SiteRead(BaseModel):
