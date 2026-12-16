@@ -135,7 +135,11 @@ export function initCookieLegal(config: CookieLegalConfig): { openPreferences: (
       updatedAt: now.toISOString(),
       expiresAt: new Date(now.getTime() + expiryDays * 86400000).toISOString()
     };
-    localStorage.setItem(key, JSON.stringify(consent));
+    try {
+      localStorage.setItem(key, JSON.stringify(consent));
+    } catch {
+      // Consent remains active for this page session if browser storage is unavailable.
+    }
     closeLayers();
     settingsButton();
     loadPermittedScripts();
@@ -255,9 +259,9 @@ export function initCookieLegal(config: CookieLegalConfig): { openPreferences: (
   }
 
   observer = new MutationObserver((mutations) => {
-    mutations.forEach((mutation) => mutation.addedNodes.forEach((node) => {
-      if (node instanceof HTMLElement) loadPermittedScripts(node);
-    }));
+    if (mutations.some((mutation) => mutation.addedNodes.length > 0)) {
+      loadPermittedScripts(document);
+    }
   });
   observer.observe(document.documentElement, { childList: true, subtree: true });
 
