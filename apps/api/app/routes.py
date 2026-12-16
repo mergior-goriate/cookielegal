@@ -3,6 +3,7 @@ import uuid
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
+from sqlalchemy.exc import IntegrityError
 
 from app.config import settings
 from app.db import get_db
@@ -64,8 +65,8 @@ def create_site(
     db.add(site)
     try:
         db.commit()
-    except Exception:
+    except IntegrityError as exc:
         db.rollback()
-        raise HTTPException(status_code=409, detail="This domain is already registered for the organization")
+        raise HTTPException(status_code=409, detail="This domain is already registered for the organization") from exc
     db.refresh(site)
     return site
