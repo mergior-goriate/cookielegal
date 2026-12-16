@@ -4,16 +4,28 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.config import settings
 from app.db import get_db
 from app.models import Organization, Site
 from app.schemas import OrganizationCreate, OrganizationRead, SiteCreate, SiteRead
 
-router = APIRouter(prefix="/api/v1", tags=["core resources"])
+
+def development_only() -> None:
+    # These bootstrap endpoints are deliberately disabled in production until
+    # authenticated tenant-scoped authorization is implemented.
+    if settings.app_env == "production":
+        raise HTTPException(status_code=503, detail="Resource API is not enabled before authentication is configured")
+
+
+router = APIRouter(
+    prefix="/api/v1",
+    tags=["core resources"],
+    dependencies=[Depends(development_only)],
+)
 
 
 @router.post("/organizations", response_model=OrganizationRead, status_code=status.HTTP_201_CREATED)
 def create_organization(payload: OrganizationCreate, db: Session = Depends(get_db)):
-    # Authentication and membership ownership must be added before public exposure.
     organization = Organization(name=payload.name.strip())
     db.add(organization)
     db.commit()
@@ -23,7 +35,6 @@ def create_organization(payload: OrganizationCreate, db: Session = Depends(get_d
 
 @router.get("/organizations/{organization_id}", response_model=OrganizationRead)
 def get_organization(organization_id: uuid.UUID, db: Session = Depends(get_db)):
-    # Tenant authorization is intentionally a production blocker until auth middleware lands.
     organization = db.scalar(select(Organization).where(Organization.id == organization_id))
     if organization is None:
         raise HTTPException(status_code=404, detail="Organization not found")
