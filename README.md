@@ -24,10 +24,10 @@ Global freemium SaaS for website cookie discovery, consent management and privac
 ## Repository layout
 ```text
 apps/
-  api/                 FastAPI application
-  web/                 Dashboard (to be implemented)
-  consent-runtime/     Browser CMP runtime (to be implemented)
-  scanner-worker/      Isolated Playwright worker (to be implemented)
+  api/                 FastAPI application and PostgreSQL models
+  web/                 React + TypeScript dashboard shell
+  consent-runtime/     Browser consent banner and external script gate
+  scanner-worker/      Isolated Playwright worker (planned)
 docs/
   architecture.md
   security-and-privacy.md
@@ -42,8 +42,10 @@ infra/
 2. Run `docker compose -f infra/docker-compose.yml up --build`. The local API container applies Alembic migrations before starting.
 3. API liveness: `http://localhost:8000/health`; dependency readiness: `http://localhost:8000/ready`.
 4. API docs (development only): `http://localhost:8000/docs`.
+5. Start the dashboard separately: `cd apps/web && npm install && npm run dev`.
+6. Build the consent runtime: `cd apps/consent-runtime && npm install && npm run build`.
 
-The initial organization/site endpoints are development-only and deliberately return HTTP 503 in production until authentication and tenant authorization are implemented.
+The initial organization/site endpoints are development-only and deliberately return HTTP 503 in production until authentication and tenant authorization are implemented. The consent runtime is an integration prototype; do not deploy it to production until server-side receipt sync and browser security tests are complete.
 
 ## Important production gates
 Before public launch: implement authentication and tenant isolation; migrations; consent runtime blocking tests; scanner SSRF protections and sandboxing; encryption and retention controls; legal review of templates; accessibility and browser tests; backups and incident procedures.
