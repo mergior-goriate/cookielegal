@@ -38,10 +38,12 @@ infra/
 ```
 
 ## Local development
-1. Copy `.env.example` to `.env` and replace secrets.
-2. Run `docker compose -f infra/docker-compose.yml up --build`.
-3. API health check: `http://localhost:8000/health`.
+1. Copy `.env.example` to `.env` and replace every placeholder, especially passwords and `SECRET_KEY`.
+2. Run `docker compose -f infra/docker-compose.yml up --build`. The local API container applies Alembic migrations before starting.
+3. API liveness: `http://localhost:8000/health`; dependency readiness: `http://localhost:8000/ready`.
 4. API docs (development only): `http://localhost:8000/docs`.
+
+The initial organization/site endpoints are development-only and deliberately return HTTP 503 in production until authentication and tenant authorization are implemented.
 
 ## Important production gates
 Before public launch: implement authentication and tenant isolation; migrations; consent runtime blocking tests; scanner SSRF protections and sandboxing; encryption and retention controls; legal review of templates; accessibility and browser tests; backups and incident procedures.
