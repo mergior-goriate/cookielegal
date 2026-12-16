@@ -1,0 +1,48 @@
+name: CookieLegal CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: cookielegal
+          POSTGRES_USER: cookielegal
+          POSTGRES_PASSWORD: cookielegal
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U cookielegal -d cookielegal"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    defaults:
+      run:
+        working-directory: apps/api
+    env:
+      APP_ENV: test
+      DATABASE_URL: postgresql+psycopg://cookielegal:cookielegal@localhost:5432/cookielegal
+      REDIS_URL: redis://localhost:6379/0
+      SECRET_KEY: ci-only-not-a-production-secret
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: apps/api/pyproject.toml
+      - name: Install API and development dependencies
+        run: pip install ".[dev]"
+      - name: Lint
+        run: ruff check app tests migrations
+      - name: Apply database migrations
+        run: alembic -c alembic.ini upgrade head
+      - name: Run tests
+        run: pytest -q
