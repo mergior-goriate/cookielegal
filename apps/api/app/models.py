@@ -3,7 +3,7 @@ import uuid
 from datetime import datetime, timezone
 
 from sqlalchemy import Boolean, DateTime, Enum, ForeignKey, String, UniqueConstraint
-from sqlalchemy.dialects.postgresql import UUID
+from sqlalchemy.dialects.postgresql import JSONB, UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
@@ -90,7 +90,7 @@ class SiteConfig(Base):
         UUID(as_uuid=True), ForeignKey("sites.id", ondelete="CASCADE"), nullable=False, index=True
     )
     version: Mapped[int] = mapped_column(nullable=False)
-    config_json: Mapped[dict] = mapped_column(nullable=False)
+    config_json: Mapped[dict] = mapped_column(JSONB, nullable=False)
     published_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
 
@@ -132,7 +132,7 @@ class ScanFinding(Base):
     domain: Mapped[str | None] = mapped_column(String(253), nullable=True)
     category: Mapped[str] = mapped_column(String(32), nullable=False, default="unclassified")
     confidence: Mapped[float] = mapped_column(nullable=False, default=0.0)
-    evidence_json: Mapped[dict] = mapped_column(nullable=False, default=dict)
+    evidence_json: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
 
 
 class ConsentReceipt(Base):
@@ -144,7 +144,7 @@ class ConsentReceipt(Base):
     )
     config_version: Mapped[int] = mapped_column(nullable=False)
     consent_token_hash: Mapped[str] = mapped_column(String(128), unique=True, nullable=False)
-    purposes_json: Mapped[dict] = mapped_column(nullable=False)
+    purposes_json: Mapped[dict] = mapped_column(JSONB, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     withdrawn_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
