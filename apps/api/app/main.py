@@ -1,4 +1,6 @@
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from redis import Redis
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
@@ -9,10 +11,17 @@ from app.routes import router
 
 app = FastAPI(
     title=settings.app_name,
-    version="0.2.0",
+    version="0.2.1",
     description="CookieLegal API — multi-tenant SaaS foundation",
     docs_url="/docs" if settings.app_env != "production" else None,
     redoc_url=None,
+)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=[origin.strip() for origin in settings.cors_origins.split(",") if origin.strip()],
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
 )
 app.include_router(router)
 
@@ -23,7 +32,7 @@ async def health() -> dict[str, str]:
 
 
 @app.get("/ready", tags=["operations"])
-async def ready() -> dict[str, str]:
+async def ready():
     checks: dict[str, str] = {}
     try:
         with engine.connect() as connection:
@@ -32,13 +41,15 @@ async def ready() -> dict[str, str]:
     except SQLAlchemyError:
         checks["database"] = "error"
 
+    client = Redis.from_url(settings.redis_url, socket_connect_timeout=2, socket_timeout=2)
     try:
-        client = Redis.from_url(settings.redis_url, socket_connect_timeout=2, socket_timeout=2)
         client.ping()
-        client.close()
         checks["redis"] = "ok"
     except Exception:
         checks["redis"] = "error"
+    finally:
+        client.close()
 
     healthy = all(value == "ok" for value in checks.values())
-    return {"status": "ready" if healthy else "degraded", **checks}
+    payload = {"status": "ready" if healthy else "degraded", **checks}
+    return payload if healthy else JSONResponse(status_code=503, content=payload)
