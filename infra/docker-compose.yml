@@ -4,7 +4,7 @@ services:
     environment:
       POSTGRES_DB: cookielegal
       POSTGRES_USER: cookielegal
-      POSTGRES_PASSWORD: change-me
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
     volumes:
       - cookielegal_db:/var/lib/postgresql/data
     healthcheck:
@@ -29,6 +29,7 @@ services:
       context: ../apps/api
     env_file:
       - ../.env
+    command: ["sh", "-c", "alembic -c alembic.ini upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"]
     ports:
       - "8000:8000"
     depends_on:
