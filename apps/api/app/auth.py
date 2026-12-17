@@ -46,13 +46,13 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)):
     organization_name = requested_name or f"{email.split('@')[0]}'s workspace"
     organization = Organization(name=organization_name)
     db.add_all([user, organization])
-    db.flush()
-    db.add(Membership(
-        organization_id=organization.id,
-        user_id=user.id,
-        role=MembershipRole.OWNER,
-    ))
     try:
+        db.flush()
+        db.add(Membership(
+            organization_id=organization.id,
+            user_id=user.id,
+            role=MembershipRole.OWNER,
+        ))
         db.commit()
     except IntegrityError as exc:
         db.rollback()
