@@ -6,7 +6,7 @@ import { initCookieLegal } from "../dist/index.js";
 const key = "cookielegal_consent_demo";
 const globalNames = [
   "document", "window", "navigator", "location", "localStorage", "MutationObserver",
-  "CustomEvent", "HTMLScriptElement",
+  "CustomEvent", "HTMLScriptElement", "HTMLElement",
 ];
 let dom;
 let descriptors;
@@ -107,5 +107,23 @@ test("consent remains active in memory when persistent storage fails", () => {
   click("Accept all");
   assert.ok(document.querySelector("script[src]"));
   assert.equal(localStorage.getItem(key), null);
+  runtime.destroy();
+});
+
+
+test("the preferences dialog traps tab focus and restores focus on Escape", () => {
+  const runtime = setup();
+  click("Reject optional");
+  const settings = document.activeElement;
+  click("Cookie settings");
+  const dialog = document.querySelector(".cl-modal");
+  const first = dialog.querySelector("input");
+  const last = dialog.querySelector(".cl-button-primary");
+  assert.equal(document.activeElement, first);
+  first.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Tab", shiftKey: true, bubbles: true }));
+  assert.equal(document.activeElement, last);
+  last.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+  assert.equal(document.querySelector(".cl-modal"), null);
+  assert.equal(document.activeElement, settings);
   runtime.destroy();
 });

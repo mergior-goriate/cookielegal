@@ -174,6 +174,7 @@ export function initCookieLegal(config: CookieLegalConfig): { openPreferences: (
     }
     closeLayers();
     settingsButton();
+    root.querySelector<HTMLButtonElement>(".cl-settings")?.focus();
     loadPermittedResources();
     window.dispatchEvent(new CustomEvent("cookielegal:consent-updated", { detail: consent }));
   }
@@ -203,6 +204,7 @@ export function initCookieLegal(config: CookieLegalConfig): { openPreferences: (
   }
 
   function openPreferences(): void {
+    const previousFocus = document.activeElement;
     closeLayers();
     modal = document.createElement("div");
     modal.className = "cl-modal-backdrop";
@@ -234,9 +236,7 @@ export function initCookieLegal(config: CookieLegalConfig): { openPreferences: (
       const copy = document.createElement("div");
       const name = document.createElement("strong");
       name.textContent = labels[purpose];
-      const note = document.createElement("small");
-      note.textContent = purpose === "necessary" ? words.always : "";
-      copy.append(name, note);
+      copy.append(name);
       const control = document.createElement("label");
       control.className = "cl-toggle";
       if (purpose === "necessary") {
@@ -255,15 +255,21 @@ export function initCookieLegal(config: CookieLegalConfig): { openPreferences: (
       panel.append(row);
     });
 
+    function dismiss(): void {
+      modal?.remove();
+      modal = null;
+      if (!consent) showBanner();
+      if (previousFocus instanceof HTMLElement && previousFocus.isConnected) {
+        previousFocus.focus();
+      } else {
+        root.querySelector<HTMLButtonElement>("button")?.focus();
+      }
+    }
+
     const actions = document.createElement("div");
     actions.className = "cl-modal-actions";
     actions.append(
-      makeButton(words.back, "cl-button", () => {
-        modal?.remove();
-        modal = null;
-        if (!consent) showBanner();
-        else settingsButton();
-      }),
+      makeButton(words.back, "cl-button", dismiss),
       makeButton(words.save, "cl-button cl-button-primary", () => save({
         necessary: true,
         preferences: inputs.get("preferences")?.checked ?? false,
@@ -274,14 +280,27 @@ export function initCookieLegal(config: CookieLegalConfig): { openPreferences: (
     panel.append(actions);
     modal.append(panel);
     modal.addEventListener("click", (event) => {
-      if (event.target === modal) {
-        modal?.remove();
-        modal = null;
-        if (!consent) showBanner();
+      if (event.target === modal) dismiss();
+    });
+    panel.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        dismiss();
+      } else if (event.key === "Tab") {
+        const controls = panel.querySelectorAll<HTMLElement>("button, input");
+        const first = controls[0];
+        const last = controls[controls.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
       }
     });
     root.append(modal);
-    panel.querySelector<HTMLButtonElement>("button")?.focus();
+    (panel.querySelector("input") ?? panel.querySelector("button"))?.focus();
   }
 
   if (consent) {
