@@ -61,6 +61,12 @@ Todas as entidades de negócio pertencem a uma organização (`tenant_id`). A au
 - Consent receipts com versão de configuração, finalidades aceites, idioma, data, origem e identificador pseudónimo.
 - Não guardar IP completo por defeito; se necessário por fundamento documentado, aplicar minimização e retenção curta.
 
+#### Fronteira de integração regulamentar
+
+O runtime usa categorias técnicas e recibos versionados. Uma política por jurisdição deve declarar os mecanismos de escolha que o sítio adopta. No RGPD, o artigo 7.º exige que o responsável consiga demonstrar o consentimento quando esta é a base usada e que a retirada seja tão fácil como a concessão. Para o armazenamento no terminal, consultar o artigo 5.º, n.º 3, da Directiva ePrivacy na sua versão alterada e a respectiva transposição. Na Califórnia, sinais de preferência de exclusão devem ter um tratamento próprio, independente da escolha do banner. [RGPD, artigo 7.º](https://eur-lex.europa.eu/eli/reg/2016/679/oj/eng/) · [Directiva 2009/136/CE](https://eur-lex.europa.eu/eli/dir/2009/136/oj/eng) · [CalPrivacy](https://www.cppa.ca.gov/regulations/)
+
+Um eventual adaptador IAB TCF deve manter versões da Global Vendor List, finalidades, fornecedores e bases legais separadas das categorias internas. O adaptador será responsável por validar a escolha, codificar e descodificar a TC String e implementar a API CMP. Introduzir testes de interoperabilidade antes de publicar. A participação no TCF exige registo como CMP no IAB Europe. [Requisitos do IAB Europe para CMPs](https://iabeurope.eu/tcf-for-cmps/)
+
 ### 3.5 Documentos
 - Geradores separados: Política de Cookies, Política de Privacidade, aviso de consentimento e lista de fornecedores.
 - Questionário factual: entidade responsável, contactos, finalidades, bases legais, transferências, retenção, direitos, fornecedores e tecnologias.

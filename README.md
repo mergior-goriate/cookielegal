@@ -51,4 +51,4 @@ If the proxy subnet overlaps an existing Docker network, set `COOKIELEGAL_PROXY_
 See [authentication and organization access](docs/authentication.md) for the API contract and [implementation status](docs/implementation-status.md) for release requirements.
 
 ## Important production gates
-Public launch requires consent receipts, domain verification, scanner isolation, account recovery, reviewed jurisdictional templates, accessibility checks, and tested backup and incident procedures.
+Public launch requires tested consent retention and withdrawal procedures, scanner isolation, account recovery, reviewed jurisdictional templates, accessibility checks, and tested backup and incident procedures.

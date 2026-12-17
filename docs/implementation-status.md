@@ -8,12 +8,12 @@ The dashboard connects sign-in, registration, sign-out, organization selection a
 
 Alembic manages the schemas for users, organizations, memberships, sites, site configurations, scans, scan pages, scan findings and consent receipts. Integration tests exercise installation, downgrade and reinstallation on a disposable database. Docker Compose separates schema migrations from the API process and starts the dashboard behind its reverse proxy.
 
-The consent runtime persists choices locally. It gates explicitly marked external scripts, iframes and images and keeps the necessary category active. Its package and automated tests run independently of the dashboard.
+The consent runtime persists choices locally and offers hosted configurations for DNS-verified sites. The dashboard publishes policy versions and lists receipts. The API records receipt retries idempotently and preserves superseded choices. The runtime gates explicitly marked external scripts, iframes and images and keeps the necessary category active.
 
 ## Release requirements
 
 - Email verification, recovery, password updates, invitations, session administration and MFA.
-- Domain verification and scanner worker with isolated browser execution and controlled egress.
-- Published consent configuration, synchronisation, receipt history and retention procedures.
+- Scanner worker with isolated browser execution and controlled egress.
+- Receipt retention procedures, concurrent-tab reconciliation, operational recovery and cross-browser testing.
 - Accessibility testing across browsers, reviewed legal templates, operational monitoring and backup restoration.
 - Billing and plan enforcement, third-party integrations and independent consideration of IAB TCF requirements.

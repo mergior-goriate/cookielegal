@@ -104,7 +104,8 @@ jobs:
           compose restart db redis
           curl --fail --retry 12 --retry-all-errors --retry-delay 2 --silent http://127.0.0.1:8000/ready
           test "$(compose exec -T redis redis-cli GET ci:persistence)" = verified
-          test "$(compose exec -T db psql -U cookielegal -d cookielegal -Atc 'SELECT version_num FROM alembic_version')" = 0002_site_consent_scan
+          expected="$(compose exec -T api alembic heads | cut -d ' ' -f 1)"
+          test "$(compose exec -T db psql -U cookielegal -d cookielegal -Atc 'SELECT version_num FROM alembic_version')" = "$expected"
 
   web:
     runs-on: ubuntu-latest
