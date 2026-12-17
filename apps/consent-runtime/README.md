@@ -4,7 +4,7 @@ A small browser-side consent banner and preference manager.
 
 ## Integration
 
-Build the package with `npm install && npm run build`, then bundle or serve `dist/index.js` from your static asset host.
+Build the package with `npm ci && npm run build`, then bundle or serve `dist/index.js` from your static asset host.
 
     import { initCookieLegal } from "@cookielegal/consent-runtime";
 
@@ -26,14 +26,36 @@ Mark third-party scripts as inert placeholders. The browser will not execute `ty
       data-cookielegal-purpose="analytics">
     </script>
 
-Supported purposes: `preferences`, `analytics`, `advertising`. Necessary technologies remain active.
+An iframe or tracking pixel can also be represented without its `src` attribute.
+
+    <iframe title="Optional analytics"
+      data-cookielegal-src="https://analytics.example/widget"
+      data-cookielegal-purpose="analytics"></iframe>
+
+    <img alt=""
+      data-cookielegal-src="https://analytics.example/pixel"
+      data-cookielegal-purpose="analytics">
+
+Supported purposes are `necessary`, `preferences`, `analytics` and `advertising`. The necessary purpose is always enabled.
+
+## Hosted configuration and receipts
+
+In the dashboard, register the exact website hostname, verify it using the TXT record and publish a consent configuration. The public policy endpoint matches the HTTPS origin to the verified hostname. Use a separate site record for each origin.
+
+    import { initHostedCookieLegal } from "@cookielegal/consent-runtime";
+
+    const cookieLegal = await initHostedCookieLegal({
+      siteId: "YOUR_PUBLIC_SITE_UUID",
+      apiBaseUrl: "https://api.example.com"
+    });
+
+The hosted runtime checks the latest published configuration before applying optional choices. A new version asks visitors to choose again. Subsequent choices keep the previous receipt in the dashboard and mark it withdrawn. Failed network requests retry with the same event identifier. A retry queue in localStorage survives reloads when storage is available. A permanent HTTP error dispatches `cookielegal:sync-error` and keeps the failed entry for investigation.
+
+If the first configuration request fails, optional placeholders stay inert and initialisation reports the failure to the caller. The standalone `initCookieLegal` option keeps preferences in the browser for integrations that do not use hosted receipts.
 
 ## Current limitations
 
-- Consent is stored in localStorage only. Server-side consent receipts, remote withdrawal propagation and configuration-version invalidation are not connected yet.
-- Only external scripts explicitly marked with `data-cookielegal-src` are gated; arbitrary scripts already executed by a website cannot be retroactively neutralised.
-- Inline scripts are intentionally unsupported.
-- This is not an IAB TCF implementation and does not claim certification.
-- The website owner must ensure every optional tag is correctly categorised and inert before the browser parses it.
-
-Do not install on production sites until browser integration tests, CSP compatibility, keyboard/screen-reader checks and server-side receipt integration are completed.
+- The runtime gates marked inert external scripts, iframes and images. Omit `src`, `srcset`, `srcdoc` and other resource-loading attributes on placeholders. Withdrawal detaches iframe and image sources managed by the runtime. Scripts already executed and requests already sent cannot be undone. Reload the page and use vendor opt-out APIs where applicable.
+- Inline scripts are unsupported. The website owner must mark optional resources as inert before the browser parses them.
+- Persistent storage and the pending receipt queue are local to a browser profile. Simultaneous tabs can diverge. Expired receipt retention and cross-device withdrawal require additional account or operational controls.
+- The runtime has no IAB TCF adapter, vendor catalogue integration or CMP registration. See the platform architecture for the proposed integration boundary.

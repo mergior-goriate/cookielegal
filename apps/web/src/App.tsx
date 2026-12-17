@@ -1,4 +1,8 @@
-import { useEffect, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
+import { AccountForm, AccountSettings, ApiError, apiBase, request, type Organization, type Session, type Site, type User } from "./account";
+
+import { ConsentPanel, DomainVerification } from "./consent";
+import { ScannerPanel } from "./scanner";
 
 type ApiState = "checking" | "online" | "offline";
 type Section = "Overview" | "Websites" | "Cookie scanner" | "Consent manager" | "Documents" | "Integrations" | "Settings";
@@ -13,9 +17,28 @@ const sections: Section[] = [
   "Settings",
 ];
 
-const apiBase = import.meta.env.VITE_API_BASE_URL ?? "http://localhost:8000";
-
 function App() {
+  const [session, setSession] = useState<Session | null>(null);
+  const token = session?.access_token;
+  const expiresIn = session?.expires_in;
+
+  useEffect(() => {
+    if (!token || !expiresIn) return;
+    const timer = window.setTimeout(() => setSession(null), expiresIn * 1000);
+    return () => window.clearTimeout(timer);
+  }, [token, expiresIn]);
+
+  if (!session) return <AccountForm onSession={setSession} />;
+  return <Dashboard session={session} onSignOut={() => setSession(null)} onProfile={(user) => {
+    setSession((current) => current ? { ...current, user } : null);
+  }} />;
+}
+
+function Dashboard({ session, onSignOut, onProfile }: {
+  session: Session;
+  onSignOut: () => void;
+  onProfile: (user: User) => void;
+}) {
   const [active, setActive] = useState<Section>("Overview");
   const [apiState, setApiState] = useState<ApiState>("checking");
 
@@ -33,6 +56,76 @@ function App() {
     return () => controller.abort();
   }, []);
 
+  const [organizations, setOrganizations] = useState<Organization[]>([]);
+  const [organizationId, setOrganizationId] = useState("");
+  const [sites, setSites] = useState<Site[] | null>(null);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    request<Organization[]>("/organizations", { session, signal: controller.signal })
+      .then((data) => {
+        setOrganizations(data);
+        setOrganizationId(data[0]?.id ?? "");
+      })
+      .catch((cause) => {
+        if (!controller.signal.aborted) setError(cause.message);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setLoading(false);
+      });
+    return () => controller.abort();
+  }, [session]);
+
+  useEffect(() => {
+    if (!organizationId) return;
+    const controller = new AbortController();
+    request<Site[]>(`/organizations/${organizationId}/sites`, { session, signal: controller.signal })
+      .then(setSites)
+      .catch((cause) => {
+        if (!controller.signal.aborted) setError(cause.message);
+      });
+    return () => controller.abort();
+  }, [organizationId, session]);
+
+  async function addSite(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const fields = new FormData(form);
+    setBusy(true);
+    setError("");
+    try {
+      const site = await request<Site>(`/organizations/${organizationId}/sites`, {
+        session,
+        body: { name: fields.get("name"), domain: fields.get("domain") },
+      });
+      setSites((current) => [...(current ?? []), site]);
+      form.reset();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The website could not be added.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function signOut() {
+    setBusy(true);
+    setError("");
+    try {
+      await request<void>("/auth/logout", { session, method: "POST" });
+      onSignOut();
+    } catch (cause) {
+      if (cause instanceof ApiError && cause.status === 401) onSignOut();
+      else setError("Sign-out could not be confirmed. Try again shortly.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const organization = organizations.find((item) => item.id === organizationId);
+
   return (
     <div className="app-shell">
       <aside className="sidebar">
@@ -41,11 +134,18 @@ function App() {
           <span>CookieLegal</span>
         </a>
         <div className="workspace-label">WORKSPACE</div>
-        <button className="workspace-switch">
-          <span className="workspace-avatar">W</span>
-          <span className="workspace-copy"><strong>Workspace</strong><small>Free plan</small></span>
-          <span className="chevron">⌄</span>
-        </button>
+        <label className="workspace-switch">
+          <span className="workspace-avatar" aria-hidden="true">W</span>
+          <select aria-label="Workspace" value={organizationId} disabled={busy || loading}
+            onChange={(event) => {
+              setSites(null);
+              setError("");
+              setOrganizationId(event.target.value);
+            }}>
+            {!organizations.length && <option value="">{loading ? "Loading…" : "No workspaces"}</option>}
+            {organizations.map((item) => <option key={item.id} value={item.id}>{item.name}</option>)}
+          </select>
+        </label>
         <nav aria-label="Main navigation">
           {sections.map((section, index) => (
             <button
@@ -55,7 +155,7 @@ function App() {
             >
               <span className="nav-icon" aria-hidden="true">{["⌂", "▣", "⌕", "◉", "▤", "⌘", "⚙"][index]}</span>
               {section}
-              {section === "Websites" && <span className="nav-count">0</span>}
+              {section === "Websites" && sites && <span className="nav-count">{sites.length}</span>}
             </button>
           ))}
         </nav>
@@ -65,7 +165,7 @@ function App() {
             <p>Explore the setup guide to connect your first website.</p>
             <a href="https://github.com/mergior-goriate/cookielegal" target="_blank" rel="noreferrer">Read documentation ↗</a>
           </div>
-          <div className="profile-row"><span className="profile-avatar">MG</span><span><strong>Account owner</strong><small>Free workspace</small></span><span className="chevron">···</span></div>
+          <div className="profile-row"><span className="profile-avatar">{session.user.email.slice(0, 2).toUpperCase()}</span><span><strong>{session.user.display_name ?? session.user.email}</strong><small>{organization?.plan_code ?? "Account"}</small></span></div>
         </div>
       </aside>
 
@@ -74,8 +174,7 @@ function App() {
           <div className="breadcrumbs">Workspace <span>/</span> <strong>{active}</strong></div>
           <div className="topbar-actions">
             <span className={`api-status ${apiState}`}><i /> API {apiState}</span>
-            <button className="icon-button" aria-label="Notifications">♧</button>
-            <button className="avatar-button" aria-label="Account menu">MG</button>
+            <button className="secondary-button" onClick={signOut} disabled={busy}>Sign out</button>
           </div>
         </header>
 
@@ -89,13 +188,14 @@ function App() {
             <button className="primary-button" onClick={() => setActive("Websites")}>＋ Add website</button>
           </div>
 
+          {error && <p className="dashboard-alert" role="alert">{error}</p>}
           {active === "Overview" ? (
             <>
               <div className="stats-grid">
-                <Stat label="Websites" value="0" note="No websites connected" />
+                <Stat label="Websites" value={sites ? String(sites.length) : "—"} note="Registered domains" />
                 <Stat label="Cookies discovered" value="—" note="Run your first scan" />
                 <Stat label="Consent records" value="—" note="Waiting for installation" />
-                <Stat label="Plan usage" value="0 / 1" note="Free plan website limit" />
+                <Stat label="Plan" value={organization?.plan_code ?? "—"} note="Current workspace" />
               </div>
               <section className="panel setup-panel">
                 <div className="panel-heading"><div><span className="eyebrow">GETTING STARTED</span><h2>Set up CookieLegal</h2><p>Complete these steps to prepare your first website.</p></div><span className="progress-label">0 of 4 complete</span></div>
@@ -112,6 +212,31 @@ function App() {
                 <section className="panel plan-panel"><span className="plan-icon">✦</span><h2>Start with the free plan</h2><p>Connect one website and explore the essential consent management tools.</p><button className="secondary-button" onClick={() => setActive("Settings")}>View plan details</button></section>
               </div>
             </>
+          ) : active === "Websites" ? (
+            <section className="panel websites-panel">
+              <h2>Registered websites</h2>
+              {sites === null && organizationId && !error && <p role="status">Loading websites…</p>}
+              {sites?.length === 0 && <p>No domains registered in this workspace.</p>}
+              {!!sites?.length && <ul>{sites.map((site) => <li key={site.id}>
+                <strong>{site.name}</strong> <span>{site.canonical_domain}</span>
+                <small>{site.is_verified ? "Verified" : "Verification pending"}</small>
+                {!site.is_verified && <DomainVerification key={site.id} session={session}
+                  path={`/organizations/${organizationId}/sites/${site.id}`}
+                  onVerified={(verified) => setSites((current) => current?.map((item) => item.id === verified.id ? verified : item) ?? null)}
+                />}
+              </li>)}</ul>}
+              {organizationId && <form className="account-form" onSubmit={addSite}>
+                <label>Website name <input name="name" minLength={2} maxLength={160} required /></label>
+                <label>Domain <input name="domain" placeholder="example.com" maxLength={253} required /></label>
+                <button className="primary-button" disabled={busy || sites === null}>Add website</button>
+              </form>}
+            </section>
+          ) : active === "Consent manager" ? (
+            <ConsentPanel organizationId={organizationId} session={session} sites={sites} />
+          ) : active === "Cookie scanner" ? (
+            <ScannerPanel organizationId={organizationId} session={session} sites={sites} />
+          ) : active === "Settings" ? (
+            <AccountSettings session={session} onProfile={onProfile} onPasswordChanged={onSignOut} />
           ) : (
             <section className="panel section-placeholder">
               <div className="placeholder-icon">{sections.indexOf(active) + 1}</div>

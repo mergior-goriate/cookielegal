@@ -12,6 +12,7 @@ export interface ConsentRecord {
   version: 1;
   siteId: string;
   choices: ConsentChoices;
+  configVersion?: number;
   updatedAt: string;
   expiresAt: string;
 }
@@ -21,6 +22,7 @@ export interface CookieLegalConfig {
   language?: "en" | "pt";
   expiresDays?: number;
   storageKeyPrefix?: string;
+  configVersion?: number;
 }
 
 const OPTIONAL: OptionalPurpose[] = ["preferences", "analytics", "advertising"];
@@ -72,11 +74,14 @@ export function initCookieLegal(config: CookieLegalConfig): { openPreferences: (
   const words = WORDS[language];
   const key = (config.storageKeyPrefix ?? "cookielegal_consent_") + config.siteId;
   const expiryDays = config.expiresDays ?? 180;
-  let consent = readRecord(key, config.siteId);
+  if (!Number.isSafeInteger(expiryDays) || expiryDays < 1 || expiryDays > 3650) {
+    throw new RangeError("CookieLegal expiresDays must be an integer between 1 and 3650.");
+  }
+  let consent = readRecord(key, config.siteId, config.configVersion);
   let banner: HTMLElement | null = null;
   let modal: HTMLElement | null = null;
   let observer: MutationObserver | undefined;
-  const loaded = new Set<string>();
+  const loadedScripts = new Set<string>();
   const root = document.createElement("div");
   root.id = "cookielegal-root";
   document.body.append(root);
@@ -85,30 +90,54 @@ export function initCookieLegal(config: CookieLegalConfig): { openPreferences: (
   document.head.append(style);
 
   function isAllowed(purpose: Purpose): boolean {
-    return purpose === "necessary" || Boolean(consent?.choices[purpose]);
+    if (purpose === "necessary") return true;
+    return Boolean(consent && Date.parse(consent.expiresAt) > Date.now() && consent.choices[purpose]);
   }
 
-  function loadPermittedScripts(scope: ParentNode = document): void {
-    const placeholders = scope.querySelectorAll<HTMLScriptElement>(
-      'script[type="text/plain"][data-cookielegal-src][data-cookielegal-purpose]'
+  function loadPermittedResources(): void {
+    const placeholders = document.querySelectorAll<HTMLElement>(
+      'script[type="text/plain"][data-cookielegal-src][data-cookielegal-purpose], ' +
+      'iframe[data-cookielegal-src][data-cookielegal-purpose], img[data-cookielegal-src][data-cookielegal-purpose]'
     );
     placeholders.forEach((placeholder) => {
       const purpose = placeholder.dataset.cookielegalPurpose;
       const source = placeholder.dataset.cookielegalSrc;
-      if (!source || !purpose || !isPurpose(purpose) || !isAllowed(purpose) || loaded.has(source)) return;
+      if (!source || !purpose || !isPurpose(purpose)) return;
+      if (placeholder instanceof HTMLScriptElement && placeholder.dataset.cookielegalProcessed) return;
+
+      if (!isAllowed(purpose)) {
+        if (placeholder.dataset.cookielegalActivated) {
+          placeholder.removeAttribute("src");
+          delete placeholder.dataset.cookielegalActivated;
+        }
+        return;
+      }
       try {
         const url = new URL(source, document.baseURI);
-        const localHttp = url.protocol === "http:" && location.hostname === "localhost";
-        if (url.protocol !== "https:" && !localHttp) return;
-        const script = document.createElement("script");
-        script.src = url.href;
-        script.async = true;
-        script.dataset.cookielegalLoaded = "true";
-        loaded.add(source);
-        placeholder.dataset.cookielegalProcessed = "true";
-        placeholder.parentNode?.insertBefore(script, placeholder.nextSibling);
+        const localHttp = url.protocol === "http:" && url.origin === location.origin &&
+          ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
+        if ((url.protocol !== "https:" && !localHttp) || url.username || url.password) return;
+
+        if (placeholder instanceof HTMLScriptElement) {
+          if (loadedScripts.has(url.href)) return;
+          const script = document.createElement("script");
+          script.src = url.href;
+          script.async = true;
+          for (const name of ["integrity", "crossorigin", "referrerpolicy"]) {
+            const value = placeholder.getAttribute(name);
+            if (value !== null) script.setAttribute(name, value);
+          }
+          if (placeholder.nonce) script.nonce = placeholder.nonce;
+          script.dataset.cookielegalLoaded = "true";
+          loadedScripts.add(url.href);
+          placeholder.dataset.cookielegalProcessed = "true";
+          placeholder.after(script);
+        } else if (!placeholder.hasAttribute("src")) {
+          placeholder.dataset.cookielegalActivated = "true";
+          placeholder.setAttribute("src", url.href);
+        }
       } catch {
-        // Invalid or unsafe script URLs remain blocked.
+        // Invalid or unsafe URLs remain inert.
       }
     });
   }
@@ -131,7 +160,13 @@ export function initCookieLegal(config: CookieLegalConfig): { openPreferences: (
     consent = {
       version: 1,
       siteId: config.siteId,
-      choices: { necessary: true, ...choices },
+      configVersion: config.configVersion,
+      choices: {
+        necessary: true,
+        preferences: choices.preferences,
+        analytics: choices.analytics,
+        advertising: choices.advertising
+      },
       updatedAt: now.toISOString(),
       expiresAt: new Date(now.getTime() + expiryDays * 86400000).toISOString()
     };
@@ -142,7 +177,8 @@ export function initCookieLegal(config: CookieLegalConfig): { openPreferences: (
     }
     closeLayers();
     settingsButton();
-    loadPermittedScripts();
+    root.querySelector<HTMLButtonElement>(".cl-settings")?.focus();
+    loadPermittedResources();
     window.dispatchEvent(new CustomEvent("cookielegal:consent-updated", { detail: consent }));
   }
 
@@ -171,6 +207,7 @@ export function initCookieLegal(config: CookieLegalConfig): { openPreferences: (
   }
 
   function openPreferences(): void {
+    const previousFocus = document.activeElement;
     closeLayers();
     modal = document.createElement("div");
     modal.className = "cl-modal-backdrop";
@@ -186,7 +223,8 @@ export function initCookieLegal(config: CookieLegalConfig): { openPreferences: (
     description.textContent = words.details;
     panel.append(heading, description);
 
-    const current = consent?.choices ?? allChoices(false);
+    const current = consent && Date.parse(consent.expiresAt) > Date.now()
+      ? consent.choices : allChoices(false);
     const inputs = new Map<OptionalPurpose, HTMLInputElement>();
     const labels: Record<Purpose, string> = {
       necessary: words.necessary,
@@ -201,9 +239,7 @@ export function initCookieLegal(config: CookieLegalConfig): { openPreferences: (
       const copy = document.createElement("div");
       const name = document.createElement("strong");
       name.textContent = labels[purpose];
-      const note = document.createElement("small");
-      note.textContent = purpose === "necessary" ? words.always : "";
-      copy.append(name, note);
+      copy.append(name);
       const control = document.createElement("label");
       control.className = "cl-toggle";
       if (purpose === "necessary") {
@@ -222,15 +258,21 @@ export function initCookieLegal(config: CookieLegalConfig): { openPreferences: (
       panel.append(row);
     });
 
+    function dismiss(): void {
+      modal?.remove();
+      modal = null;
+      if (!consent) showBanner();
+      if (previousFocus instanceof HTMLElement && previousFocus.isConnected) {
+        previousFocus.focus();
+      } else {
+        root.querySelector<HTMLButtonElement>("button")?.focus();
+      }
+    }
+
     const actions = document.createElement("div");
     actions.className = "cl-modal-actions";
     actions.append(
-      makeButton(words.back, "cl-button", () => {
-        modal?.remove();
-        modal = null;
-        if (!consent) showBanner();
-        else settingsButton();
-      }),
+      makeButton(words.back, "cl-button", dismiss),
       makeButton(words.save, "cl-button cl-button-primary", () => save({
         necessary: true,
         preferences: inputs.get("preferences")?.checked ?? false,
@@ -241,26 +283,40 @@ export function initCookieLegal(config: CookieLegalConfig): { openPreferences: (
     panel.append(actions);
     modal.append(panel);
     modal.addEventListener("click", (event) => {
-      if (event.target === modal) {
-        modal?.remove();
-        modal = null;
-        if (!consent) showBanner();
+      if (event.target === modal) dismiss();
+    });
+    panel.addEventListener("keydown", (event) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        dismiss();
+      } else if (event.key === "Tab") {
+        const controls = panel.querySelectorAll<HTMLElement>("button, input");
+        const first = controls[0];
+        const last = controls[controls.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first.focus();
+        }
       }
     });
     root.append(modal);
-    panel.querySelector<HTMLButtonElement>("button")?.focus();
+    (panel.querySelector("input") ?? panel.querySelector("button"))?.focus();
   }
 
   if (consent) {
     settingsButton();
-    loadPermittedScripts();
   } else {
     showBanner();
   }
 
+  loadPermittedResources();
+
   observer = new MutationObserver((mutations) => {
     if (mutations.some((mutation) => mutation.addedNodes.length > 0)) {
-      loadPermittedScripts(document);
+      loadPermittedResources();
     }
   });
   observer.observe(document.documentElement, { childList: true, subtree: true });
@@ -292,21 +348,32 @@ function isPurpose(value: string): value is Purpose {
   return value === "necessary" || OPTIONAL.includes(value as OptionalPurpose);
 }
 
-function readRecord(key: string, siteId: string): ConsentRecord | null {
+function readRecord(key: string, siteId: string, configVersion?: number): ConsentRecord | null {
   try {
     const raw = localStorage.getItem(key);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as ConsentRecord;
-    if (parsed.version !== 1 || parsed.siteId !== siteId ||
-      new Date(parsed.expiresAt).getTime() <= Date.now()) {
-      localStorage.removeItem(key);
-      return null;
-    }
+    const parsed = JSON.parse(raw) as ConsentRecord | null;
+    if (!parsed || parsed.version !== 1 || parsed.siteId !== siteId || parsed.configVersion !== configVersion ||
+      typeof parsed.updatedAt !== "string" || typeof parsed.expiresAt !== "string") return null;
+    const updatedAt = Date.parse(parsed.updatedAt);
+    const expiresAt = Date.parse(parsed.expiresAt);
+    if (!Number.isFinite(updatedAt) || !Number.isFinite(expiresAt) ||
+      expiresAt <= Date.now() || expiresAt <= updatedAt) return null;
     if (!parsed.choices || typeof parsed.choices.preferences !== "boolean" ||
       typeof parsed.choices.analytics !== "boolean" ||
       typeof parsed.choices.advertising !== "boolean") return null;
-    return { ...parsed, choices: { necessary: true, ...parsed.choices } };
+    return {
+      ...parsed,
+      choices: {
+        necessary: true,
+        preferences: parsed.choices.preferences,
+        analytics: parsed.choices.analytics,
+        advertising: parsed.choices.advertising
+      }
+    };
   } catch {
     return null;
   }
 }
+
+export { initHostedCookieLegal } from "./hosted.js";

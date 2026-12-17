@@ -15,8 +15,8 @@ Global freemium SaaS for website cookie discovery, consent management and privac
 ## Stack
 - API: Python 3.12+, FastAPI, Pydantic v2, SQLAlchemy 2, Alembic.
 - Database: PostgreSQL 16+.
-- Jobs/cache: Redis + Celery (scanner and scheduled rescans).
-- Scanner: Playwright Chromium in isolated workers.
+- Cache and authentication controls: Redis. Website audits use a PostgreSQL queue.
+- Scanner: bounded HTTPS inventory worker. Dynamic Chromium scans remain planned.
 - Web dashboard: React, TypeScript, Vite, Tailwind.
 - Consent runtime: small framework-agnostic TypeScript package, built separately.
 - Deployment: Docker Compose for development; Coolify-compatible containers for deployment.
@@ -27,7 +27,6 @@ apps/
   api/                 FastAPI application and PostgreSQL models
   web/                 React + TypeScript dashboard shell
   consent-runtime/     Browser consent banner and external script gate
-  scanner-worker/      Isolated Playwright worker (planned)
 docs/
   architecture.md
   security-and-privacy.md
@@ -39,13 +38,16 @@ infra/
 
 ## Local development
 1. Copy `.env.example` to `.env` and replace every placeholder, especially passwords and `SECRET_KEY`.
-2. Run `docker compose -f infra/docker-compose.yml up --build`. The local API container applies Alembic migrations before starting.
+2. Run `docker compose --env-file .env -f infra/docker-compose.yml up --build --wait`. A one-off Alembic service applies migrations before the API starts.
 3. API liveness: `http://localhost:8000/health`; dependency readiness: `http://localhost:8000/ready`.
 4. API docs (development only): `http://localhost:8000/docs`.
-5. Start the dashboard separately: `cd apps/web && npm install && npm run dev`.
-6. Build the consent runtime: `cd apps/consent-runtime && npm install && npm run build`.
+5. Dashboard: `http://localhost:8080`. For frontend development, use `cd apps/web && npm ci && npm run dev`.
+6. Build the consent runtime: `cd apps/consent-runtime && npm ci && npm run build`.
 
-The initial organization/site endpoints are development-only and deliberately return HTTP 503 in production until authentication and tenant authorization are implemented. The consent runtime is an integration prototype; do not deploy it to production until server-side receipt sync and browser security tests are complete.
+If the proxy subnet overlaps an existing Docker network, set `COOKIELEGAL_PROXY_SUBNET`, `COOKIELEGAL_PROXY_DYNAMIC_RANGE` and `COOKIELEGAL_PROXY_IP` in `.env`. Keep the range and address inside the subnet, with the address outside the dynamic range. The API only trusts forwarded client addresses from that proxy.
+
+
+See [authentication and organization access](docs/authentication.md) for the API contract and [implementation status](docs/implementation-status.md) for release requirements.
 
 ## Important production gates
-Before public launch: implement authentication and tenant isolation; migrations; consent runtime blocking tests; scanner SSRF protections and sandboxing; encryption and retention controls; legal review of templates; accessibility and browser tests; backups and incident procedures.
+Public launch requires tested consent retention and withdrawal procedures, scanner egress isolation, account recovery, reviewed jurisdictional templates, accessibility checks, and tested backup and incident procedures.

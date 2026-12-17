@@ -1,0 +1,38 @@
+import { randomUUID } from "node:crypto";
+import { expect, test } from "@playwright/test";
+
+test("registers, adds a website, signs out and recovers the website after signing in", async ({ page }) => {
+  const email = `web-${randomUUID()}@example.com`;
+  const password = "a-password-for-browser-testing";
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+  await page.getByRole("button", { name: "Create an account" }).click();
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill(password);
+  await page.getByLabel("Workspace name").fill("Browser workspace");
+  await page.getByRole("button", { name: "Create account", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Good morning" })).toBeVisible();
+  await expect(page.getByLabel("Workspace").locator("option:checked")).toHaveText("Browser workspace");
+  await page.getByRole("navigation").getByRole("button", { name: "Websites" }).click();
+  await page.getByLabel("Website name").fill("Test portal");
+  await page.getByLabel("Domain", { exact: true }).fill("portal.example.com");
+  await page.getByRole("button", { name: "Add website", exact: true }).last().click();
+  await expect(page.getByText("portal.example.com", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+  await page.getByLabel("Email").fill(email);
+  await page.getByLabel("Password").fill(password);
+  await page.getByRole("button", { name: "Sign in", exact: true }).click();
+  await page.getByRole("navigation").getByRole("button", { name: "Websites" }).click();
+  await expect(page.getByText("portal.example.com", { exact: true })).toBeVisible();
+  const browserStorage = await page.evaluate(() => [localStorage.length, sessionStorage.length]);
+  expect(browserStorage).toEqual([0, 0]);
+  await page.getByRole("navigation").getByRole("button", { name: "Settings" }).click();
+  await page.getByLabel("Display name").fill("Test user");
+  await page.getByRole("button", { name: "Save profile" }).click();
+  await expect(page.getByText("Profile updated.", { exact: true })).toBeVisible();
+  await page.getByLabel("Current password").fill(password);
+  await page.getByLabel("New password").fill("a-new-password-for-browser-testing");
+  await page.getByRole("button", { name: "Change password" }).click();
+  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
+});
