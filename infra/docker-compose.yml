@@ -78,6 +78,7 @@ networks:
     ipam:
       config:
         - subnet: ${COOKIELEGAL_PROXY_SUBNET:-172.29.46.0/28}
+          ip_range: ${COOKIELEGAL_PROXY_DYNAMIC_RANGE:-172.29.46.8/29}
 
 volumes:
   cookielegal_db:

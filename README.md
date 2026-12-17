@@ -45,7 +45,7 @@ infra/
 5. Dashboard: `http://localhost:8080`. For frontend development, use `cd apps/web && npm ci && npm run dev`.
 6. Build the consent runtime: `cd apps/consent-runtime && npm ci && npm run build`.
 
-If the proxy subnet overlaps an existing Docker network, set `COOKIELEGAL_PROXY_SUBNET` and `COOKIELEGAL_PROXY_IP` in `.env`, with the address inside that subnet. The API only trusts forwarded client addresses from that proxy.
+If the proxy subnet overlaps an existing Docker network, set `COOKIELEGAL_PROXY_SUBNET`, `COOKIELEGAL_PROXY_DYNAMIC_RANGE` and `COOKIELEGAL_PROXY_IP` in `.env`. Keep the range and address inside the subnet, with the address outside the dynamic range. The API only trusts forwarded client addresses from that proxy.
 
 
 See [authentication and organization access](docs/authentication.md) for the API contract and [implementation status](docs/implementation-status.md) for release requirements.
