@@ -1,5 +1,4 @@
 import re
-import uuid
 
 import jwt
 from fastapi import APIRouter, Depends, HTTPException, status
@@ -43,7 +42,8 @@ def register(payload: RegisterRequest, db: Session = Depends(get_db)):
         raise HTTPException(status_code=409, detail="An account with this email already exists")
 
     user = User(email=email, password_hash=hash_password(payload.password))
-    organization_name = (payload.organization_name or f"{email.split('@')[0]}'s workspace").strip()
+    requested_name = (payload.organization_name or "").strip()
+    organization_name = requested_name or f"{email.split('@')[0]}'s workspace"
     organization = Organization(name=organization_name)
     db.add_all([user, organization])
     db.flush()
