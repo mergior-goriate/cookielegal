@@ -15,7 +15,7 @@ services:
 
   redis:
     image: redis:7-alpine
-    command: ["redis-server", "--appendonly", "yes"]
+    command: ["redis-server", "--appendonly", "yes", "--appendfsync", "always", "--maxmemory-policy", "noeviction"]
     volumes:
       - cookielegal_redis:/data
     healthcheck:
@@ -24,19 +24,60 @@ services:
       timeout: 3s
       retries: 10
 
+  migrate:
+    build:
+      context: ../apps/api
+    env_file:
+      - ../.env
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      db:
+        condition: service_healthy
+
   api:
     build:
       context: ../apps/api
     env_file:
       - ../.env
-    command: ["sh", "-c", "alembic -c alembic.ini upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"]
+    command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--forwarded-allow-ips", "${COOKIELEGAL_PROXY_IP:-172.29.46.2}"]
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
+    networks:
+      - default
+      - frontend
     depends_on:
-      db:
-        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
       redis:
         condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "from urllib.request import urlopen; urlopen('http://127.0.0.1:8000/ready', timeout=4).close()"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  web:
+    build:
+      context: ../apps/web
+    ports:
+      - "127.0.0.1:8080:8080"
+    networks:
+      frontend:
+        ipv4_address: ${COOKIELEGAL_PROXY_IP:-172.29.46.2}
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://127.0.0.1:8080/"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+networks:
+  frontend:
+    ipam:
+      config:
+        - subnet: ${COOKIELEGAL_PROXY_SUBNET:-172.29.46.0/28}
 
 volumes:
   cookielegal_db:

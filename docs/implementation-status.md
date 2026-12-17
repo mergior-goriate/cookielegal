@@ -1,59 +1,19 @@
 # CookieLegal implementation status
 
-Updated: 2026-12-17
+## Authentication foundation
 
-## Implemented in repository
+The API implements registration, login, profile lookup and logout. Registration creates the organization and owner membership atomically. PostgreSQL enforces uniqueness and Redis handles authentication throttling and token revocation. The organization and website routes verify membership, and only owners or administrators can register websites.
 
-### API and data layer
-- FastAPI service with liveness and database/Redis readiness checks.
-- CORS configuration from environment.
-- PostgreSQL SQLAlchemy engine and session dependency.
-- Initial domain models: users, organizations, memberships and websites.
-- Site configuration version model.
-- Scanner data models: scans, scanned pages and findings.
-- Consent receipt model with hashed receipt token and withdrawal timestamp.
-- Pydantic request/response schemas for organizations and websites.
-- Initial REST endpoints for development bootstrap.
-- Development-only guard preventing unauthenticated resource endpoints from operating in production.
-- Alembic migrations for the core schema and consent/scanner data.
-- API smoke tests.
+The dashboard connects sign-in, registration, sign-out, organization selection and website registration to the API. The browser tests cover these flows through the production build. Tokens live in process memory, so a dashboard reload requires signing in again.
 
-### Dashboard
-- React 19 + TypeScript + Vite + Tailwind CSS foundation.
-- Responsive workspace shell, navigation, overview cards and setup checklist.
-- API liveness indicator.
-- Empty states for modules not yet connected to backend services.
+Alembic manages the schemas for users, organizations, memberships, sites, site configurations, scans, scan pages, scan findings and consent receipts. Integration tests exercise installation, downgrade and reinstallation on a disposable database. Docker Compose separates schema migrations from the API process and starts the dashboard behind its reverse proxy.
 
-### Consent runtime
-- Standalone TypeScript package.
-- English and Portuguese banner copy.
-- Accept all, reject optional and granular preference controls.
-- Necessary purpose always enabled.
-- Local consent persistence, expiry and preference reopening.
-- Explicit gating for external scripts marked as inert placeholders.
-- Runtime limitations documented.
+The consent runtime persists choices locally. It gates explicitly marked external scripts, iframes and images and keeps the necessary category active. Its package and automated tests run independently of the dashboard.
 
-### Engineering operations
-- Docker Compose development stack for PostgreSQL, Redis and API.
-- API container includes Alembic migrations.
-- GitHub Actions workflow for API lint/tests/migrations, frontend build and consent-runtime compilation.
-- Environment variable template and implementation documentation.
+## Release requirements
 
-## Not yet implemented
-
-- Authentication, email verification, password reset, MFA and session revocation.
-- Tenant authorization on every resource operation.
-- Website ownership verification workflow.
-- Functional dashboard integration with authenticated API.
-- Scanner worker, safe crawling and SSRF protections.
-- Consent receipt API integration and retry/outbox mechanism.
-- Consent configuration delivery and version invalidation in runtime.
-- Document generation with reviewed jurisdiction-specific templates.
-- Google Consent Mode v2, GTM, GA4 and AdSense adapters.
-- Billing, plan enforcement, API keys and webhooks.
-- Browser end-to-end tests, accessibility audit and security review.
-- Production deployment and operational monitoring.
-
-## Release status
-
-Development foundation only. The repository has not yet been verified by a successful CI run in this session. Do not expose the API or consent runtime to production websites until authentication, tenant isolation, scanner isolation, consent receipt synchronisation, browser tests and legal review are complete.
+- Email verification, recovery, password updates, invitations, session administration and MFA.
+- Domain verification and scanner worker with isolated browser execution and controlled egress.
+- Published consent configuration, synchronisation, receipt history and retention procedures.
+- Accessibility testing across browsers, reviewed legal templates, operational monitoring and backup restoration.
+- Billing and plan enforcement, third-party integrations and independent consideration of IAB TCF requirements.

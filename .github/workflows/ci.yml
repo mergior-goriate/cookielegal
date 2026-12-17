@@ -84,6 +84,28 @@ jobs:
           npx playwright install --with-deps chromium
           npm run test:e2e
 
+      - name: Verify Compose build, readiness and persistence
+        working-directory: .
+        run: |
+          compose() { docker compose --env-file .env -f infra/docker-compose.yml "$@"; }
+          trap 'compose down -v' EXIT
+          cat > .env <<ENV
+          APP_ENV=development
+          SECRET_KEY=$(python -c 'import secrets; print(secrets.token_urlsafe(32))')
+          POSTGRES_PASSWORD=cookielegal-compose-test-db
+          DATABASE_URL=postgresql+psycopg://cookielegal:cookielegal-compose-test-db@db:5432/cookielegal
+          REDIS_URL=redis://redis:6379/0
+          ENV
+          compose config --quiet
+          compose up -d --build --wait --wait-timeout 120
+          curl --fail --silent http://127.0.0.1:8080/ | grep '<title>CookieLegal'
+          curl --fail --silent http://127.0.0.1:8080/health | grep cookielegal-api
+          compose exec -T redis redis-cli SET ci:persistence verified
+          compose restart db redis
+          curl --fail --retry 12 --retry-all-errors --retry-delay 2 --silent http://127.0.0.1:8000/ready
+          test "$(compose exec -T redis redis-cli GET ci:persistence)" = verified
+          test "$(compose exec -T db psql -U cookielegal -d cookielegal -Atc 'SELECT version_num FROM alembic_version')" = 0002_site_consent_scan
+
   web:
     runs-on: ubuntu-latest
     defaults:
