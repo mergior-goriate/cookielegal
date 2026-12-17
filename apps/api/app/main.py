@@ -2,6 +2,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from redis import Redis
+from redis.exceptions import RedisError
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -47,7 +48,7 @@ async def ready():
     try:
         client.ping()
         checks["redis"] = "ok"
-    except Exception:
+    except RedisError:
         checks["redis"] = "error"
     finally:
         client.close()
