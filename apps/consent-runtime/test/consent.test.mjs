@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
 import { afterEach, test } from "node:test";
 import { JSDOM } from "jsdom";
-import { initCookieLegal } from "../dist/index.js";
+import { initCookieLegal, initHostedCookieLegal } from "../dist/index.js";
 
 const key = "cookielegal_consent_demo";
 const globalNames = [
   "document", "window", "navigator", "location", "localStorage", "MutationObserver",
-  "CustomEvent", "HTMLScriptElement", "HTMLElement",
+  "CustomEvent", "HTMLScriptElement", "HTMLElement", "fetch",
 ];
 let dom;
 let descriptors;
@@ -15,7 +15,7 @@ function setup(html = "", storedRecord) {
   dom = new JSDOM(html, { url: "https://example.com/" });
   descriptors = globalNames.map((name) => Object.getOwnPropertyDescriptor(globalThis, name));
   for (const name of globalNames) {
-    Object.defineProperty(globalThis, name, { configurable: true, value: dom.window[name] });
+    if (name !== "fetch") Object.defineProperty(globalThis, name, { configurable: true, value: dom.window[name] });
   }
   if (storedRecord !== undefined) localStorage.setItem(key, JSON.stringify(storedRecord));
   return initCookieLegal({ siteId: "demo", language: "en" });
@@ -126,4 +126,35 @@ test("the preferences dialog traps tab focus and restores focus on Escape", () =
   assert.equal(document.querySelector(".cl-modal"), null);
   assert.equal(document.activeElement, settings);
   runtime.destroy();
+});
+
+
+test("hosted consent retries a failed receipt with the same identifier", async () => {
+  const standalone = setup();
+  standalone.destroy();
+  const siteId = "cf15f456-25a1-463c-ae57-ecc72a278bc0";
+  const submissions = [];
+  globalThis.fetch = async (url, options) => {
+    if (url.endsWith("/configuration")) {
+      return Response.json({ version: 1, policy_version: "2026.12", language: "en", expires_days: 180 });
+    }
+    submissions.push(JSON.parse(options.body));
+    if (submissions.length === 1) throw new Error("Offline");
+    return new Response(null, { status: 204 });
+  };
+  const hosted = await initHostedCookieLegal({ apiBaseUrl: "https://api.example.com", siteId });
+  click("Reject optional");
+  await new Promise((resolve) => setImmediate(resolve));
+  window.dispatchEvent(new window.Event("online"));
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(submissions.length, 2);
+  assert.deepEqual(submissions[0], submissions[1]);
+  assert.equal(submissions[0].choices.necessary, true);
+  hosted.openPreferences();
+  document.querySelector('input[aria-label="Analytics"]').click();
+  click("Save my choices");
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(submissions[2].previous_event_id, submissions[0].event_id);
+  assert.equal(submissions[2].choices.analytics, true);
+  hosted.destroy();
 });

@@ -12,6 +12,7 @@ export interface ConsentRecord {
   version: 1;
   siteId: string;
   choices: ConsentChoices;
+  configVersion?: number;
   updatedAt: string;
   expiresAt: string;
 }
@@ -21,6 +22,7 @@ export interface CookieLegalConfig {
   language?: "en" | "pt";
   expiresDays?: number;
   storageKeyPrefix?: string;
+  configVersion?: number;
 }
 
 const OPTIONAL: OptionalPurpose[] = ["preferences", "analytics", "advertising"];
@@ -75,7 +77,7 @@ export function initCookieLegal(config: CookieLegalConfig): { openPreferences: (
   if (!Number.isSafeInteger(expiryDays) || expiryDays < 1 || expiryDays > 3650) {
     throw new RangeError("CookieLegal expiresDays must be an integer between 1 and 3650.");
   }
-  let consent = readRecord(key, config.siteId);
+  let consent = readRecord(key, config.siteId, config.configVersion);
   let banner: HTMLElement | null = null;
   let modal: HTMLElement | null = null;
   let observer: MutationObserver | undefined;
@@ -158,6 +160,7 @@ export function initCookieLegal(config: CookieLegalConfig): { openPreferences: (
     consent = {
       version: 1,
       siteId: config.siteId,
+      configVersion: config.configVersion,
       choices: {
         necessary: true,
         preferences: choices.preferences,
@@ -345,12 +348,12 @@ function isPurpose(value: string): value is Purpose {
   return value === "necessary" || OPTIONAL.includes(value as OptionalPurpose);
 }
 
-function readRecord(key: string, siteId: string): ConsentRecord | null {
+function readRecord(key: string, siteId: string, configVersion?: number): ConsentRecord | null {
   try {
     const raw = localStorage.getItem(key);
     if (!raw) return null;
     const parsed = JSON.parse(raw) as ConsentRecord | null;
-    if (!parsed || parsed.version !== 1 || parsed.siteId !== siteId ||
+    if (!parsed || parsed.version !== 1 || parsed.siteId !== siteId || parsed.configVersion !== configVersion ||
       typeof parsed.updatedAt !== "string" || typeof parsed.expiresAt !== "string") return null;
     const updatedAt = Date.parse(parsed.updatedAt);
     const expiresAt = Date.parse(parsed.expiresAt);
@@ -372,3 +375,5 @@ function readRecord(key: string, siteId: string): ConsentRecord | null {
     return null;
   }
 }
+
+export { initHostedCookieLegal } from "./hosted.js";
