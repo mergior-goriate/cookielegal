@@ -1,4 +1,5 @@
 import uuid
+from typing import Annotated
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
@@ -26,7 +27,7 @@ router = APIRouter(
 
 
 @router.post("/organizations", response_model=OrganizationRead, status_code=status.HTTP_201_CREATED)
-def create_organization(payload: OrganizationCreate, db: Session = Depends(get_db)):  # noqa: B008
+def create_organization(payload: OrganizationCreate, db: Annotated[Session, Depends(get_db)]):
     organization = Organization(name=payload.name.strip())
     db.add(organization)
     db.commit()
@@ -35,7 +36,7 @@ def create_organization(payload: OrganizationCreate, db: Session = Depends(get_d
 
 
 @router.get("/organizations/{organization_id}", response_model=OrganizationRead)
-def get_organization(organization_id: uuid.UUID, db: Session = Depends(get_db)):
+def get_organization(organization_id: uuid.UUID, db: Annotated[Session, Depends(get_db)]):
     organization = db.scalar(select(Organization).where(Organization.id == organization_id))
     if organization is None:
         raise HTTPException(status_code=404, detail="Organization not found")
@@ -50,7 +51,7 @@ def get_organization(organization_id: uuid.UUID, db: Session = Depends(get_db)):
 def create_site(
     organization_id: uuid.UUID,
     payload: SiteCreate,
-    db: Session = Depends(get_db),  # noqa: B008
+    db: Annotated[Session, Depends(get_db)],
 ):
     organization = db.get(Organization, organization_id)
     if organization is None:
