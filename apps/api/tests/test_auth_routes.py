@@ -16,3 +16,4 @@ def test_registration_schema_rejects_short_password() -> None:
         json={"email": "person@example.com", "password": "short"},
     )
     assert response.status_code == 422
+    assert all("input" not in issue for issue in response.json()["detail"])

@@ -1,7 +1,8 @@
 import uuid
 from datetime import datetime
+from typing import Annotated
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, BeforeValidator, ConfigDict, EmailStr, Field, StringConstraints
 
 DOMAIN_PATTERN = (
     r"^"
@@ -10,14 +11,26 @@ DOMAIN_PATTERN = (
 )
 
 
+def normalize_email(value: object) -> object:
+    return value.strip().lower() if isinstance(value, str) else value
+
+
+AccountEmail = Annotated[EmailStr, BeforeValidator(normalize_email), Field(max_length=320)]
+ResourceName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=160)]
+
+
 class RegisterRequest(BaseModel):
-    email: str = Field(min_length=5, max_length=320)
+    model_config = ConfigDict(extra="forbid")
+
+    email: AccountEmail
     password: str = Field(min_length=12, max_length=128)
-    organization_name: str | None = Field(default=None, min_length=2, max_length=160)
+    organization_name: ResourceName | None = None
 
 
 class LoginRequest(BaseModel):
-    email: str = Field(min_length=5, max_length=320)
+    model_config = ConfigDict(extra="forbid")
+
+    email: AccountEmail
     password: str = Field(min_length=1, max_length=128)
 
 
@@ -38,7 +51,7 @@ class TokenResponse(BaseModel):
 
 
 class OrganizationCreate(BaseModel):
-    name: str = Field(min_length=2, max_length=160)
+    name: ResourceName
 
 
 class OrganizationRead(BaseModel):
@@ -51,7 +64,7 @@ class OrganizationRead(BaseModel):
 
 
 class SiteCreate(BaseModel):
-    name: str = Field(min_length=2, max_length=160)
+    name: ResourceName
     domain: str = Field(min_length=3, max_length=253, pattern=DOMAIN_PATTERN)
 
 

@@ -1,8 +1,9 @@
 from datetime import UTC, datetime, timedelta
-from uuid import UUID
+from uuid import UUID, uuid4
 
 import jwt
 from pwdlib import PasswordHash
+from pwdlib.exceptions import UnknownHashError
 
 from app.config import settings
 
@@ -18,7 +19,7 @@ def hash_password(password: str) -> str:
 def verify_password(password: str, password_hash: str) -> bool:
     try:
         return _password_hash.verify(password, password_hash)
-    except (ValueError, TypeError):
+    except (UnknownHashError, ValueError, TypeError):
         return False
 
 
@@ -28,6 +29,7 @@ def create_access_token(user_id: UUID) -> str:
         "sub": str(user_id),
         "type": "access",
         "iat": now,
+        "jti": str(uuid4()),
         "exp": now + timedelta(minutes=ACCESS_TOKEN_MINUTES),
     }
     return jwt.encode(payload, settings.secret_key, algorithm=ALGORITHM)
