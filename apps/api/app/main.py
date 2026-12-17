@@ -5,13 +5,14 @@ from redis import Redis
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
+from app.auth import router as auth_router
 from app.config import settings
 from app.db import engine
 from app.routes import router
 
 app = FastAPI(
     title=settings.app_name,
-    version="0.2.1",
+    version="0.3.0",
     description="CookieLegal API — multi-tenant SaaS foundation",
     docs_url="/docs" if settings.app_env != "production" else None,
     redoc_url=None,
@@ -23,6 +24,7 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["Authorization", "Content-Type", "X-Request-ID"],
 )
+app.include_router(auth_router)
 app.include_router(router)
 
 
