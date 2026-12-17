@@ -10,4 +10,4 @@ Redis limits registrations to 10 per IP per minute and login attempts to 60 per 
 
 Before public launch, configure HTTPS, email verification, password recovery, MFA, operational audit logging and monitoring. New accounts have a null `email_verified_at`. Session listing and refresh-token rotation remain open.
 
-Run the integration tests against disposable, migrated PostgreSQL and an isolated Redis database using `COOKIELEGAL_INTEGRATION_TESTS=1 pytest -q`. The browser test in `apps/web` uses the same services and starts the API and Vite. Its workflow creates its own accounts and data.
+Run the integration tests against disposable, migrated PostgreSQL and an isolated Redis database using `COOKIELEGAL_INTEGRATION_TESTS=1 pytest -q`. The browser test in `apps/web` uses the same services and starts the API and a preview of the production dashboard build. Its workflow creates its own accounts and data.
