@@ -7,7 +7,7 @@ from pydantic import BaseModel, BeforeValidator, ConfigDict, EmailStr, Field, St
 DOMAIN_PATTERN = (
     r"^"
     r"(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+"
-    r"[a-zA-Z]{2,}$"
+    r"[a-zA-Z]{2,63}$"
 )
 
 

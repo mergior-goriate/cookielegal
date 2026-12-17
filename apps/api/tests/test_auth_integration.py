@@ -139,3 +139,57 @@ def test_logout_revokes_only_the_current_token(accounts) -> None:
     assert client.post("/api/v1/auth/logout", headers=bearer(first)).status_code == 204
     assert client.get("/api/v1/auth/me", headers=bearer(first)).status_code == 401
     assert client.get("/api/v1/auth/me", headers=bearer(second)).status_code == 200
+
+
+def test_published_policy_and_idempotent_receipts_are_site_scoped(accounts, monkeypatch) -> None:
+    from app import domain_verification
+
+    owner = register(accounts())
+    outsider = register(accounts())
+    owner_headers, outsider_headers = bearer(owner), bearer(outsider)
+    org_id = client.get("/api/v1/organizations", headers=owner_headers).json()[0]["id"]
+    path = f"/api/v1/organizations/{org_id}/sites"
+    response = client.post(path, headers=owner_headers, json={"name": "Portal", "domain": "example.com"})
+    assert response.status_code == 201
+    site_id = response.json()["id"]
+    site = f"{path}/{site_id}"
+    configs = f"{site}/consent-configurations"
+    receipts = f"{site}/consent-receipts"
+    api = f"/api/v1/public/consent/{site_id}"
+    origin = {"Origin": "https://example.com", "Content-Type": "text/plain"}
+    policy = {"policy_version": "2026.12", "language": "pt", "expires_days": 180}
+
+    assert client.post(configs, headers=owner_headers, json=policy).status_code == 409
+    assert client.post(f"{site}/domain-challenge", headers=outsider_headers).status_code == 404
+    challenge = client.post(f"{site}/domain-challenge", headers=owner_headers).json()
+    assert challenge["name"] == "_cookielegal.example.com"
+    monkeypatch.setattr(domain_verification, "read_challenges", lambda _: ["unrelated"])
+    assert client.post(f"{site}/verify", headers=owner_headers).status_code == 409
+    monkeypatch.setattr(domain_verification, "read_challenges", lambda _: [challenge["value"]])
+    assert client.post(f"{site}/verify", headers=owner_headers).json()["is_verified"] is True
+
+    assert client.post(configs, headers=owner_headers, json=policy).json() == {**policy, "version": 1}
+    assert client.get(f"{api}/configuration", headers={"Origin": "https://outsider.example.com"}).status_code == 403
+    remote = client.get(f"{api}/configuration", headers=origin)
+    assert remote.json() == {**policy, "version": 1}
+    assert remote.headers["access-control-allow-origin"] == origin["Origin"]
+
+    choices = {"necessary": True, "preferences": False, "analytics": True, "advertising": False}
+    initial = {"event_id": str(uuid4()), "config_version": 1, "choices": choices}
+    assert client.post(api, headers=origin, json=initial).status_code == 204
+    assert client.post(api, headers=origin, json=initial).status_code == 204
+    assert client.post(api, headers=origin, json={**initial, "choices": {**choices, "analytics": False}}).status_code == 409
+    invalid = {**initial, "event_id": str(uuid4()), "choices": {**choices, "necessary": False}}
+    assert client.post(api, headers=origin, json=invalid).status_code == 422
+    assert client.post(configs, headers=owner_headers, json={**policy, "policy_version": "2027.01"}).json()["version"] == 2
+    withdrawal = {
+        "event_id": str(uuid4()), "previous_event_id": initial["event_id"], "config_version": 2,
+        "choices": {**choices, "analytics": False},
+    }
+    assert client.post(api, headers=origin, json=withdrawal).status_code == 204
+    assert client.get(receipts, headers=outsider_headers).status_code == 404
+    history = client.get(receipts, headers=owner_headers).json()
+    assert len(history) == 2
+    assert history[0]["config_version"] == 2 and history[0]["withdrawn_at"] is None
+    assert history[1]["config_version"] == 1 and history[1]["withdrawn_at"] is not None
+    assert all("consent_token_hash" not in entry and "request_fingerprint" not in entry for entry in history)

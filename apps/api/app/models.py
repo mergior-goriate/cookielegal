@@ -144,6 +144,7 @@ class ConsentReceipt(Base):
     )
     config_version: Mapped[int] = mapped_column(nullable=False)
     consent_token_hash: Mapped[str] = mapped_column(String(128), unique=True, nullable=False)
+    request_fingerprint: Mapped[str | None] = mapped_column(String(64), nullable=True)
     purposes_json: Mapped[dict] = mapped_column(JSONB, nullable=False)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utc_now, nullable=False)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)

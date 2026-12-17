@@ -18,21 +18,20 @@ return count
 """
 
 
+def limit_request(scope: str, subject: str, maximum: int) -> None:
+    digest = hmac.new(settings.secret_key.encode(), subject.encode(), sha256).hexdigest()
+    try:
+        count = cast(int, redis_client.eval(
+            _increment, 1, f"ratelimit:{scope}:{digest}", str(_window_seconds)
+        ))
+    except RedisError:
+        raise HTTPException(503, "Service temporarily unavailable") from None
+    if count > maximum:
+        raise HTTPException(429, "Too many attempts", headers={"Retry-After": str(_window_seconds)})
+
+
 def limit_auth(request: Request, action: str, email: str) -> None:
     host = request.client.host if request.client else "unknown"
-    subjects = [("ip", host, 10 if action == "register" else 60)]
+    limit_request(f"auth:{action}:ip", host, 10 if action == "register" else 60)
     if action == "login":
-        subjects.append(("account", email, 15))
-
-    for kind, subject, maximum in subjects:
-        digest = hmac.new(
-            settings.secret_key.encode(), subject.encode(), sha256
-        ).hexdigest()
-        try:
-            count = cast(int, redis_client.eval(
-                _increment, 1, f"auth:{action}:{kind}:{digest}", str(_window_seconds)
-            ))
-        except RedisError:
-            raise HTTPException(503, "Authentication temporarily unavailable") from None
-        if count > maximum:
-            raise HTTPException(429, "Too many attempts", headers={"Retry-After": str(_window_seconds)})
+        limit_request("auth:login:account", email, 15)
