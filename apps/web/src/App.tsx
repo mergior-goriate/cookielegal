@@ -2,6 +2,7 @@ import { type FormEvent, useEffect, useState } from "react";
 import { AccountForm, AccountSettings, ApiError, apiBase, request, type Organization, type Session, type Site, type User } from "./account";
 
 import { ConsentPanel, DomainVerification } from "./consent";
+import { ScannerPanel } from "./scanner";
 
 type ApiState = "checking" | "online" | "offline";
 type Section = "Overview" | "Websites" | "Cookie scanner" | "Consent manager" | "Documents" | "Integrations" | "Settings";
@@ -232,6 +233,8 @@ function Dashboard({ session, onSignOut, onProfile }: {
             </section>
           ) : active === "Consent manager" ? (
             <ConsentPanel organizationId={organizationId} session={session} sites={sites} />
+          ) : active === "Cookie scanner" ? (
+            <ScannerPanel organizationId={organizationId} session={session} sites={sites} />
           ) : active === "Settings" ? (
             <AccountSettings session={session} onProfile={onProfile} onPasswordChanged={onSignOut} />
           ) : (

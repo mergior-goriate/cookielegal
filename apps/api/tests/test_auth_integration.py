@@ -141,7 +141,7 @@ def test_logout_revokes_only_the_current_token(accounts) -> None:
     assert client.get("/api/v1/auth/me", headers=bearer(second)).status_code == 200
 
 
-def test_published_policy_and_idempotent_receipts_are_site_scoped(accounts, monkeypatch) -> None:
+def test_site_workflows_isolate_policies_receipts_and_audits(accounts, monkeypatch) -> None:
     from app import domain_verification
 
     owner = register(accounts())
@@ -193,6 +193,35 @@ def test_published_policy_and_idempotent_receipts_are_site_scoped(accounts, monk
     assert history[0]["config_version"] == 2 and history[0]["withdrawn_at"] is None
     assert history[1]["config_version"] == 1 and history[1]["withdrawn_at"] is not None
     assert all("consent_token_hash" not in entry and "request_fingerprint" not in entry for entry in history)
+
+
+    from app.scanner_worker import claim, finish
+
+    scans = f"{site}/scans"
+    assert client.post(scans, headers=outsider_headers).status_code == 404
+    started = client.post(scans, headers=owner_headers)
+    assert started.status_code == 202
+    scan_id = started.json()["id"]
+    assert client.post(scans, headers=owner_headers).status_code == 409
+    task = claim()
+    assert task and str(task[0]) == scan_id and task[1] == "example.com"
+    assert claim() is None
+    finish(task[0], {
+        "pages": [{"url": "https://example.com/", "status_code": 200}],
+        "findings": [{"page_url": "https://example.com/", "name": "test", "domain": "example.com",
+                      "evidence_json": {"type": "cookie", "source": "Set-Cookie"}}],
+    })
+    assert client.get(f"{scans}/{scan_id}", headers=outsider_headers).status_code == 404
+    report = client.get(f"{scans}/{scan_id}", headers=owner_headers).json()
+    assert report["status"] == "completed" and report["pages"][0]["status_code"] == 200
+    finding = report["findings"][0]
+    assert finding["category"] == "unclassified" and finding["confidence"] == 0.0
+    edited = client.patch(
+        f"{scans}/{scan_id}/findings/{finding['id']}", headers=owner_headers,
+        json={"category": "preferences"},
+    )
+    assert edited.json()["evidence_json"]["classification_source"] == "manual"
+
 
 def test_profile_update_and_password_change_revoke_all_previous_tokens(accounts) -> None:
     payload = accounts()

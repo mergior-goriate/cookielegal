@@ -15,8 +15,8 @@ Global freemium SaaS for website cookie discovery, consent management and privac
 ## Stack
 - API: Python 3.12+, FastAPI, Pydantic v2, SQLAlchemy 2, Alembic.
 - Database: PostgreSQL 16+.
-- Cache and authentication controls: Redis. A scanner queue remains planned.
-- Scanner design: Chromium in isolated workers (planned).
+- Cache and authentication controls: Redis. Website audits use a PostgreSQL queue.
+- Scanner: bounded HTTPS inventory worker. Dynamic Chromium scans remain planned.
 - Web dashboard: React, TypeScript, Vite, Tailwind.
 - Consent runtime: small framework-agnostic TypeScript package, built separately.
 - Deployment: Docker Compose for development; Coolify-compatible containers for deployment.
@@ -27,7 +27,6 @@ apps/
   api/                 FastAPI application and PostgreSQL models
   web/                 React + TypeScript dashboard shell
   consent-runtime/     Browser consent banner and external script gate
-  scanner-worker/      Isolated Playwright worker (planned)
 docs/
   architecture.md
   security-and-privacy.md
@@ -51,4 +50,4 @@ If the proxy subnet overlaps an existing Docker network, set `COOKIELEGAL_PROXY_
 See [authentication and organization access](docs/authentication.md) for the API contract and [implementation status](docs/implementation-status.md) for release requirements.
 
 ## Important production gates
-Public launch requires tested consent retention and withdrawal procedures, scanner isolation, account recovery, reviewed jurisdictional templates, accessibility checks, and tested backup and incident procedures.
+Public launch requires tested consent retention and withdrawal procedures, scanner egress isolation, account recovery, reviewed jurisdictional templates, accessibility checks, and tested backup and incident procedures.

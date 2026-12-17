@@ -13,6 +13,7 @@ from app.consent import router as consent_router
 from app.db import engine
 from app.domain_verification import router as domain_router
 from app.routes import router
+from app.scans import router as scan_router
 
 app = FastAPI(
     title=settings.app_name,
@@ -20,6 +21,7 @@ app = FastAPI(
     description="CookieLegal API — multi-tenant SaaS foundation",
     docs_url="/docs" if settings.app_env != "production" else None,
     redoc_url=None,
+    openapi_url="/openapi.json" if settings.app_env != "production" else None,
 )
 app.add_middleware(
     CORSMiddleware,
@@ -32,6 +34,7 @@ app.include_router(auth_router)
 app.include_router(router)
 app.include_router(domain_router)
 app.include_router(consent_router)
+app.include_router(scan_router)
 
 
 @app.exception_handler(RequestValidationError)

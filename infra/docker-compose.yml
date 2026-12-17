@@ -56,6 +56,20 @@ services:
       timeout: 5s
       retries: 10
 
+  scanner:
+    build:
+      context: ../apps/api
+    env_file:
+      - ../.env
+    command: ["python", "-m", "app.scanner_worker"]
+    cap_drop: ["ALL"]
+    security_opt: ["no-new-privileges:true"]
+    read_only: true
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+
   web:
     build:
       context: ../apps/web

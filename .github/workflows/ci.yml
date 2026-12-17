@@ -69,7 +69,7 @@ jobs:
           CORS_ORIGINS: https://app.example.com
         run: |
           export SECRET_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
-          python -c 'from app.main import app; assert app.docs_url is None'
+          python -c 'from app.main import app; assert app.docs_url is None and app.openapi_url is None'
       - name: Run tests
         run: pytest -q
       - uses: actions/setup-node@v4
