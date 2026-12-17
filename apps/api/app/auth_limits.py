@@ -32,6 +32,8 @@ def limit_request(scope: str, subject: str, maximum: int) -> None:
 
 def limit_auth(request: Request, action: str, email: str) -> None:
     host = request.client.host if request.client else "unknown"
-    limit_request(f"auth:{action}:ip", host, 10 if action == "register" else 60)
-    if action == "login":
-        limit_request("auth:login:account", email, 15)
+    ip_maximum = {"register": 10, "login": 60, "password-change": 30}[action]
+    limit_request(f"auth:{action}:ip", host, ip_maximum)
+    account_maximum = {"login": 15, "password-change": 5}.get(action)
+    if account_maximum is not None:
+        limit_request(f"auth:{action}:account", email, account_maximum)

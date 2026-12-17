@@ -193,3 +193,20 @@ def test_published_policy_and_idempotent_receipts_are_site_scoped(accounts, monk
     assert history[0]["config_version"] == 2 and history[0]["withdrawn_at"] is None
     assert history[1]["config_version"] == 1 and history[1]["withdrawn_at"] is not None
     assert all("consent_token_hash" not in entry and "request_fingerprint" not in entry for entry in history)
+
+def test_profile_update_and_password_change_revoke_all_previous_tokens(accounts) -> None:
+    payload = accounts()
+    first = register(payload)
+    second = client.post("/api/v1/auth/login", json=payload).json()
+    update = client.patch("/api/v1/auth/me", headers=bearer(first), json={"display_name": "  Test account  "})
+    assert update.status_code == 200
+    assert update.json()["display_name"] == "Test account"
+    new_password = "a-different-test-password"
+    body = {"current_password": payload["password"], "new_password": new_password}
+    assert client.post("/api/v1/auth/password", headers=bearer(first), json=body).status_code == 204
+    for session in (first, second):
+        assert client.get("/api/v1/auth/me", headers=bearer(session)).status_code == 401
+    assert client.post("/api/v1/auth/login", json=payload).status_code == 401
+    login = client.post("/api/v1/auth/login", json={**payload, "password": new_password})
+    assert login.status_code == 200
+    assert login.json()["user"]["display_name"] == "Test account"

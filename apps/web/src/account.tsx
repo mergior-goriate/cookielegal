@@ -1,6 +1,6 @@
 import { type FormEvent, useState } from "react";
 
-export type User = { id: string; email: string; email_verified_at: string | null };
+export type User = { id: string; email: string; display_name: string | null; email_verified_at: string | null };
 export type Session = { user: User; access_token: string; expires_in: number };
 export type Organization = { id: string; name: string; plan_code: string };
 export type Site = { id: string; name: string; canonical_domain: string; is_verified: boolean };
@@ -76,4 +76,76 @@ export function AccountForm({ onSession }: { onSession: (session: Session) => vo
       </section>
     </main>
   );
+}
+
+export function AccountSettings({ session, onProfile, onPasswordChanged }: {
+  session: Session;
+  onProfile: (user: User) => void;
+  onPasswordChanged: () => void;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [message, setMessage] = useState("");
+
+  async function saveProfile(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const fields = new FormData(event.currentTarget);
+    const displayName = String(fields.get("display_name")).trim();
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      const user = await request<User>("/auth/me", {
+        session, method: "PATCH", body: { display_name: displayName || null },
+      });
+      onProfile(user);
+      setMessage("Profile updated.");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The profile could not be updated.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function changePassword(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const fields = new FormData(event.currentTarget);
+    setBusy(true);
+    setError("");
+    setMessage("");
+    try {
+      await request<void>("/auth/password", {
+        session, body: {
+          current_password: fields.get("current_password"),
+          new_password: fields.get("new_password"),
+        },
+      });
+      onPasswordChanged();
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "The password could not be updated.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return <section className="panel websites-panel">
+    <h2>Profile</h2>
+    <p>{session.user.email}</p>
+    <form className="account-form" onSubmit={saveProfile}>
+      <label>Display name <input name="display_name" minLength={2} maxLength={160}
+        defaultValue={session.user.display_name ?? ""} autoComplete="name" /></label>
+      <button className="primary-button" disabled={busy}>Save profile</button>
+    </form>
+    <h2>Change password</h2>
+    <p>Changing your password signs you out on every device.</p>
+    <form className="account-form" onSubmit={changePassword}>
+      <label>Current password <input type="password" name="current_password" autoComplete="current-password"
+        maxLength={128} required /></label>
+      <label>New password <input type="password" name="new_password" autoComplete="new-password"
+        minLength={12} maxLength={128} required /></label>
+      <button className="primary-button" disabled={busy}>Change password</button>
+    </form>
+    {error && <p className="dashboard-alert" role="alert">{error}</p>}
+    {message && <p role="status">{message}</p>}
+  </section>;
 }

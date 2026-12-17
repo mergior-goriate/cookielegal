@@ -27,4 +27,12 @@ test("registers, adds a website, signs out and recovers the website after signin
   await expect(page.getByText("portal.example.com", { exact: true })).toBeVisible();
   const browserStorage = await page.evaluate(() => [localStorage.length, sessionStorage.length]);
   expect(browserStorage).toEqual([0, 0]);
+  await page.getByRole("navigation").getByRole("button", { name: "Settings" }).click();
+  await page.getByLabel("Display name").fill("Test user");
+  await page.getByRole("button", { name: "Save profile" }).click();
+  await expect(page.getByText("Profile updated.", { exact: true })).toBeVisible();
+  await page.getByLabel("Current password").fill(password);
+  await page.getByLabel("New password").fill("a-new-password-for-browser-testing");
+  await page.getByRole("button", { name: "Change password" }).click();
+  await expect(page.getByRole("heading", { name: "Sign in" })).toBeVisible();
 });

@@ -1,5 +1,5 @@
 import { type FormEvent, useEffect, useState } from "react";
-import { AccountForm, ApiError, apiBase, request, type Organization, type Session, type Site } from "./account";
+import { AccountForm, AccountSettings, ApiError, apiBase, request, type Organization, type Session, type Site, type User } from "./account";
 
 import { ConsentPanel, DomainVerification } from "./consent";
 
@@ -18,18 +18,26 @@ const sections: Section[] = [
 
 function App() {
   const [session, setSession] = useState<Session | null>(null);
+  const token = session?.access_token;
+  const expiresIn = session?.expires_in;
 
   useEffect(() => {
-    if (!session) return;
-    const timer = window.setTimeout(() => setSession(null), session.expires_in * 1000);
+    if (!token || !expiresIn) return;
+    const timer = window.setTimeout(() => setSession(null), expiresIn * 1000);
     return () => window.clearTimeout(timer);
-  }, [session]);
+  }, [token, expiresIn]);
 
   if (!session) return <AccountForm onSession={setSession} />;
-  return <Dashboard session={session} onSignOut={() => setSession(null)} />;
+  return <Dashboard session={session} onSignOut={() => setSession(null)} onProfile={(user) => {
+    setSession((current) => current ? { ...current, user } : null);
+  }} />;
 }
 
-function Dashboard({ session, onSignOut }: { session: Session; onSignOut: () => void }) {
+function Dashboard({ session, onSignOut, onProfile }: {
+  session: Session;
+  onSignOut: () => void;
+  onProfile: (user: User) => void;
+}) {
   const [active, setActive] = useState<Section>("Overview");
   const [apiState, setApiState] = useState<ApiState>("checking");
 
@@ -156,7 +164,7 @@ function Dashboard({ session, onSignOut }: { session: Session; onSignOut: () => 
             <p>Explore the setup guide to connect your first website.</p>
             <a href="https://github.com/mergior-goriate/cookielegal" target="_blank" rel="noreferrer">Read documentation ↗</a>
           </div>
-          <div className="profile-row"><span className="profile-avatar">{session.user.email.slice(0, 2).toUpperCase()}</span><span><strong>{session.user.email}</strong><small>{organization?.plan_code ?? "Account"}</small></span></div>
+          <div className="profile-row"><span className="profile-avatar">{session.user.email.slice(0, 2).toUpperCase()}</span><span><strong>{session.user.display_name ?? session.user.email}</strong><small>{organization?.plan_code ?? "Account"}</small></span></div>
         </div>
       </aside>
 
@@ -224,6 +232,8 @@ function Dashboard({ session, onSignOut }: { session: Session; onSignOut: () => 
             </section>
           ) : active === "Consent manager" ? (
             <ConsentPanel organizationId={organizationId} session={session} sites={sites} />
+          ) : active === "Settings" ? (
+            <AccountSettings session={session} onProfile={onProfile} onPasswordChanged={onSignOut} />
           ) : (
             <section className="panel section-placeholder">
               <div className="placeholder-icon">{sections.indexOf(active) + 1}</div>
