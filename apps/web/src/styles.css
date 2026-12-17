@@ -17,3 +17,6 @@
 .profile-row > span:nth-child(2) { min-width: 0; overflow-wrap: anywhere; }
 .websites-panel { display: grid; gap: 1rem; }
 .websites-panel li { display: flex; flex-wrap: wrap; gap: .65rem; align-items: baseline; margin-bottom: .6rem; }
+.verification { min-width: 0; flex-basis: 100%; }
+.verification dd { overflow-wrap: anywhere; margin-bottom: .5rem; }
+.verification dt { font-weight: 600; }

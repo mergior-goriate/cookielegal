@@ -1,6 +1,8 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { AccountForm, ApiError, apiBase, request, type Organization, type Session, type Site } from "./account";
 
+import { ConsentPanel, DomainVerification } from "./consent";
+
 type ApiState = "checking" | "online" | "offline";
 type Section = "Overview" | "Websites" | "Cookie scanner" | "Consent manager" | "Documents" | "Integrations" | "Settings";
 
@@ -209,6 +211,10 @@ function Dashboard({ session, onSignOut }: { session: Session; onSignOut: () => 
               {!!sites?.length && <ul>{sites.map((site) => <li key={site.id}>
                 <strong>{site.name}</strong> <span>{site.canonical_domain}</span>
                 <small>{site.is_verified ? "Verified" : "Verification pending"}</small>
+                {!site.is_verified && <DomainVerification key={site.id} session={session}
+                  path={`/organizations/${organizationId}/sites/${site.id}`}
+                  onVerified={(verified) => setSites((current) => current?.map((item) => item.id === verified.id ? verified : item) ?? null)}
+                />}
               </li>)}</ul>}
               {organizationId && <form className="account-form" onSubmit={addSite}>
                 <label>Website name <input name="name" minLength={2} maxLength={160} required /></label>
@@ -216,6 +222,8 @@ function Dashboard({ session, onSignOut }: { session: Session; onSignOut: () => 
                 <button className="primary-button" disabled={busy || sites === null}>Add website</button>
               </form>}
             </section>
+          ) : active === "Consent manager" ? (
+            <ConsentPanel organizationId={organizationId} session={session} sites={sites} />
           ) : (
             <section className="panel section-placeholder">
               <div className="placeholder-icon">{sections.indexOf(active) + 1}</div>
