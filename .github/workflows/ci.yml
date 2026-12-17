@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   api:
     runs-on: ubuntu-latest
@@ -23,6 +26,15 @@ jobs:
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     defaults:
       run:
         working-directory: apps/api
@@ -30,7 +42,8 @@ jobs:
       APP_ENV: test
       DATABASE_URL: postgresql+psycopg://cookielegal:cookielegal@localhost:5432/cookielegal
       REDIS_URL: redis://localhost:6379/0
-      SECRET_KEY: ci-only-not-a-production-secret
+      SECRET_KEY: ci-only-not-a-production-signing-key
+      COOKIELEGAL_INTEGRATION_TESTS: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -42,10 +55,34 @@ jobs:
         run: pip install ".[dev]"
       - name: Lint
         run: ruff check app tests migrations
-      - name: Apply database migrations
-        run: alembic -c alembic.ini upgrade head
+      - name: Check Python types
+        run: mypy app
+      - name: Verify disposable database migrations
+        run: |
+          alembic upgrade head
+          alembic downgrade base
+          alembic upgrade head
+          alembic check
+      - name: Verify production configuration
+        env:
+          APP_ENV: production
+          CORS_ORIGINS: https://app.example.com
+        run: |
+          export SECRET_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(32))')"
+          python -c 'from app.main import app; assert app.docs_url is None'
       - name: Run tests
         run: pytest -q
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: apps/web/package-lock.json
+      - name: Test dashboard with PostgreSQL and Redis
+        working-directory: apps/web
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npm run test:e2e
 
   web:
     runs-on: ubuntu-latest
@@ -58,9 +95,11 @@ jobs:
         with:
           node-version: "22"
           cache: npm
-          cache-dependency-path: apps/web/package.json
+          cache-dependency-path: apps/web/package-lock.json
       - name: Install frontend dependencies
-        run: npm install
+        run: npm ci
+      - name: Check dashboard types
+        run: npm run typecheck
       - name: Build dashboard
         run: npm run build
 
@@ -75,8 +114,14 @@ jobs:
         with:
           node-version: "22"
           cache: npm
-          cache-dependency-path: apps/consent-runtime/package.json
+          cache-dependency-path: apps/consent-runtime/package-lock.json
       - name: Install runtime dependencies
-        run: npm install
+        run: npm ci
+      - name: Check runtime types
+        run: npm run typecheck
       - name: Build consent runtime
         run: npm run build
+      - name: Test consent runtime
+        run: npm test
+      - name: Validate runtime package contents
+        run: npm pack --dry-run
