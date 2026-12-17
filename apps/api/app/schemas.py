@@ -10,6 +10,33 @@ DOMAIN_PATTERN = (
 )
 
 
+class RegisterRequest(BaseModel):
+    email: str = Field(min_length=5, max_length=320)
+    password: str = Field(min_length=12, max_length=128)
+    organization_name: str | None = Field(default=None, min_length=2, max_length=160)
+
+
+class LoginRequest(BaseModel):
+    email: str = Field(min_length=5, max_length=320)
+    password: str = Field(min_length=1, max_length=128)
+
+
+class UserRead(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: uuid.UUID
+    email: str
+    email_verified_at: datetime | None
+    created_at: datetime
+
+
+class TokenResponse(BaseModel):
+    token_type: str = "bearer"
+    access_token: str
+    expires_in: int = 1800
+    user: UserRead
+
+
 class OrganizationCreate(BaseModel):
     name: str = Field(min_length=2, max_length=160)
 
