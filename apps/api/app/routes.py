@@ -2,8 +2,8 @@ import uuid
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy import select
-from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
 
 from app.config import settings
 from app.db import get_db
@@ -26,7 +26,7 @@ router = APIRouter(
 
 
 @router.post("/organizations", response_model=OrganizationRead, status_code=status.HTTP_201_CREATED)
-def create_organization(payload: OrganizationCreate, db: Session = Depends(get_db)):
+def create_organization(payload: OrganizationCreate, db: Session = Depends(get_db)):  # noqa: B008
     organization = Organization(name=payload.name.strip())
     db.add(organization)
     db.commit()
@@ -50,7 +50,7 @@ def get_organization(organization_id: uuid.UUID, db: Session = Depends(get_db)):
 def create_site(
     organization_id: uuid.UUID,
     payload: SiteCreate,
-    db: Session = Depends(get_db),
+    db: Session = Depends(get_db),  # noqa: B008
 ):
     organization = db.get(Organization, organization_id)
     if organization is None:
