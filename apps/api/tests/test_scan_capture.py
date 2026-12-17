@@ -68,3 +68,10 @@ def test_dns_resolution_denies_nonpublic_addresses(monkeypatch) -> None:
     monkeypatch.setattr(scan_capture, "resolve", lambda *args, **kwargs: [Record()])
     with pytest.raises(ValueError, match="public IPv4"):
         scan_capture.public_address("example.com")
+
+
+def test_only_documented_cookie_names_receive_a_category_suggestion() -> None:
+    match = scan_capture.cookie_classification("_ga_ABC123")
+    assert match["category"] == "analytics" and 0 < match["confidence"] < 1
+    assert match["reference"].startswith("https://support.google.com/analytics/")
+    assert scan_capture.cookie_classification("tracker") == {"category": "unclassified", "confidence": 0.0}

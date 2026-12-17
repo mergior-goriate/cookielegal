@@ -139,7 +139,8 @@ function ScanResults({ path, session }: { path: string; session: Session }) {
         <strong>{finding.name}</strong> <span>{finding.domain} · {finding.evidence_json.type}</span>
         <small>{finding.evidence_json.max_age ? `Max-Age ${finding.evidence_json.max_age}s`
           : finding.evidence_json.expires || (finding.evidence_json.type === "cookie" ? "Session or unspecified expiry" : "")}</small>
-        <small>{finding.evidence_json.classification_source === "manual" ? "Manually reviewed" : "Purpose unverified"}</small>
+        <small>{finding.evidence_json.classification_source === "manual" ? "Manually reviewed"
+          : finding.confidence > 0 ? `Suggested category · confidence score ${finding.confidence.toFixed(2)}` : "Purpose unverified"}</small>
         <small>Page {finding.page_url}</small>
         <label>Category <select value={finding.category} disabled={busy} onChange={(event) => classify(finding, event.target.value)}>
           {categories.map((category) => <option key={category}>{category}</option>)}

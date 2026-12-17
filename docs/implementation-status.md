@@ -12,7 +12,7 @@ The consent runtime persists choices locally and offers hosted configurations fo
 
 ## Website auditing
 
-The dashboard queues audits of verified sites and displays status, page results, findings, comparisons with the previous completed audit and manual category review. The inventory worker captures HTTP response cookie metadata and third-party resource references found in HTML. It limits each audit to eight same-host HTTPS pages on a public IPv4 address and uses a separate, time-limited capture process. Technological purpose is initially unclassified pending human review. See [scanner.md](scanner.md).
+The dashboard queues audits of verified sites and displays status, page results, findings, comparisons with the previous completed audit and manual category review. The inventory worker captures HTTP response cookie metadata and third-party resource references found in HTML. It limits each audit to eight same-host HTTPS pages on a public IPv4 address and uses a separate, time-limited capture process. The scanner suggests a category for documented GA4 cookie names and leaves other purposes unclassified pending human review. See [scanner.md](scanner.md).
 
 ## Release requirements
 

@@ -2,6 +2,7 @@
 
 import http.client
 import json
+import re
 import socket
 import ssl
 import sys
@@ -74,6 +75,17 @@ class References(HTMLParser):
                 self.resources.add((tag, resource))
 
 
+def cookie_classification(name: str) -> dict[str, Any]:
+    if name == "_ga" or re.fullmatch(r"_ga_[A-Za-z0-9]{5,32}", name):
+        return {
+            "category": "analytics",
+            "confidence": 0.65,
+            "classification_source": "documented-name",
+            "reference": "https://support.google.com/analytics/answer/11397207",
+        }
+    return {"category": "unclassified", "confidence": 0.0}
+
+
 def capture(host: str) -> dict[str, Any]:
     root = f"https://{host}/"
     if https_url(root, root) != root:
@@ -105,9 +117,13 @@ def capture(host: str) -> dict[str, Any]:
                 except CookieError:
                     continue
                 for cookie in list(jar.values())[:MAX_FINDINGS - len(findings)]:
+                    classification = cookie_classification(cookie.key)
                     findings.append({
                         "page_url": page, "name": cookie.key[:255], "domain": (cookie["domain"] or host)[:253],
+                        "category": classification.pop("category"),
+                        "confidence": classification.pop("confidence"),
                         "evidence_json": {
+                            **classification,
                             "type": "cookie", "source": "Set-Cookie", "path": cookie["path"][:2048],
                             "max_age": cookie["max-age"][:64], "expires": cookie["expires"][:128],
                             "secure": bool(cookie["secure"]), "http_only": bool(cookie["httponly"]),
