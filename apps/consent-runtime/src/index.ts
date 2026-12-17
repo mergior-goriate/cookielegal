@@ -131,7 +131,7 @@ export function initCookieLegal(config: CookieLegalConfig): { openPreferences: (
     consent = {
       version: 1,
       siteId: config.siteId,
-      choices: { necessary: true, ...choices },
+      choices: {\n        necessary: true,\n        preferences: choices.preferences,\n        analytics: choices.analytics,\n        advertising: choices.advertising\n      },
       updatedAt: now.toISOString(),
       expiresAt: new Date(now.getTime() + expiryDays * 86400000).toISOString()
     };
@@ -305,7 +305,7 @@ function readRecord(key: string, siteId: string): ConsentRecord | null {
     if (!parsed.choices || typeof parsed.choices.preferences !== "boolean" ||
       typeof parsed.choices.analytics !== "boolean" ||
       typeof parsed.choices.advertising !== "boolean") return null;
-    return { ...parsed, choices: { necessary: true, ...parsed.choices } };
+    return {\n      ...parsed,\n      choices: {\n        necessary: true,\n        preferences: parsed.choices.preferences,\n        analytics: parsed.choices.analytics,\n        advertising: parsed.choices.advertising\n      }\n    };
   } catch {
     return null;
   }
